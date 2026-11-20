@@ -37,7 +37,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const v = fields[key];
       if (v !== undefined && v !== null && (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)))) return json({ error: `Date invalide : ${key}` }, 400);
     }
-    if (fields.Type_solde != null && !['VIREMENT', 'CB'].includes(String(fields.Type_solde))) return json({ error: 'Type de solde invalide' }, 400);
+    if (fields.Type_solde != null && !['VIREMENT', 'CB', 'CASH'].includes(String(fields.Type_solde))) return json({ error: 'Type de solde invalide' }, 400);
     if (fields['Archivé'] === true) {
       if (!id) return json({ error: 'Impossible d’archiver une nouvelle fiche' }, 400);
       if (table === 'Clients') {

@@ -40,8 +40,8 @@ Le rôle est relu dans Airtable à **chaque requête** : désactivation et chang
 
 ### Documentation PDF
 
-- `/admin/documentation` → **guide utilisateur** (recherche, tri, lits/chambres/guides, rôles, confirmations, annulations, dépannage).
-- Le même écran propose le **guide technique** (n8n, Airtable, déploiement, sécurité, imports) aux super admins.
+- `/admin/documentation` → **guide utilisateur** (recherche, tri, lits/chambres/guides, contacts, rôles, confirmations, annulations, dépannage).
+- Le même écran propose le **guide technique** (n8n, Airtable, déploiement, sécurité) aux super admins.
 - Les PDF sont générés par `npm run docs` et servis depuis `docs/`. Les captures utilisent des données fictives.
 
 Les montants d'acompte et de solde sont **calculés par Airtable** (formules) ; on saisit seulement le tarif, les dates de versement et les types de paiement.
@@ -49,11 +49,12 @@ Les montants d'acompte et de solde sont **calculés par Airtable** (formules) ; 
 ### Formulaire client (`/`)
 Volontairement **limité au client lui-même** : 3 étapes **Vos informations → Séjour souhaité → Envoi**. Pas de saisie des autres membres du groupe : le client indique seulement le nombre de pêcheurs et d'accompagnants, **l'admin ajoute les participants** dans le dashboard.
 
-1. Le serveur cherche le client par email dans la table **Clients**.
-   - **Inconnu** → la fiche est créée (`Source = Formulaire web`).
-   - **Déjà connu** → la fiche **n'est pas modifiée** (personne ne peut écraser les données d'un client en connaissant son email) ; les infos saisies sont recopiées dans les *Remarques* du séjour « à vérifier ».
-2. Un **séjour** est créé avec le statut **Attente**, le client comme chef de groupe, le brief, et dans *Remarques* : taille du groupe annoncée et vols. L'admin complète le groupe et valide (statut *Active*).
-3. La réponse est toujours neutre : le formulaire ne révèle jamais si un email existe déjà.
+1. Le serveur cherche le contact par email dans la table **Contact**.
+   - **Inconnu** → un contact est créé (`Statut = Prospect`, `Source = Formulaire web`).
+   - **Déjà connu** → le contact **n'est pas modifié** (personne ne peut écraser les données d'un contact en connaissant son email).
+2. Une ligne **Prospects** est créée avec le statut **Nouveau**, les dates et la formule souhaitées, le brief et les vols, et le lien `Contact ID`. Aucun séjour n'est créé à cette étape.
+3. L'admin ouvre **Contacts**, vérifie la demande puis **Convertit en séjour** : la fiche client est retrouvée ou créée, le séjour est pré-rempli et le contact passe en **Client**.
+4. La réponse est toujours neutre : le formulaire ne révèle jamais si un email existe déjà.
 
 ### n8n : workflow `forms_api`
 L'app ne parle **jamais** directement à Airtable : elle appelle des webhooks n8n, depuis le **serveur** (le navigateur ne voit ni n8n ni aucune clé).
@@ -65,8 +66,8 @@ L'app ne parle **jamais** directement à Airtable : elle appelle des webhooks n8
 | `POST /webhook/forms/write` | crée (`POST`) ou modifie (`PATCH`) ≤ 10 lignes | en-tête `X-Forms-Key` |
 | `GET /webhook/forms/schema` | champs et listes de choix (formules, statuts…) | en-tête `X-Forms-Key` |
 
-Tables lisibles : Clients, Séjour, Comptabilité, Logement, Staff, Bateau, Materiel, Trajet, Pourcentage_Annee et les tables Association_*.
-Tables modifiables : Clients, Séjour, Comptabilité, Association_Logement, Association_Guides, Association_bateau, Association_Materiel, Trajet. Les tables Contact, Prospects, Staff, Logement, Bateau, Materiel ne sont **jamais** modifiables depuis l'app.
+Tables lisibles : Contact, Clients, Séjour, Comptabilité, Logement, Staff, Bateau, Materiel, Trajet, Pourcentage_Annee et les tables Association_*.
+Tables modifiables : Contact (statut et suivi seulement), Clients, Séjour, Comptabilité, Association_Logement, Association_Guides, Association_bateau, Association_Materiel, Trajet, Prospects. Les tables Staff, Logement, Bateau, Materiel ne sont **jamais** modifiables depuis l'app.
 
 ---
 
@@ -78,15 +79,14 @@ Les comptes sont stockés dans la table Airtable **Utilisateurs** :
 |---|---|
 | `Email` | identifiant de connexion (unique, insensible à la casse) |
 | `Nom` | affiché dans le dashboard |
-| `Accès` | rôle : `super_admin`, `admin`, `staff`, `check_in`, `comptable` |
-| `Rôle` | ancien champ à 3 choix, conservé en secours pour les comptes historiques |
+| `Rôle` | rôle : `super_admin`, `admin`, `staff`, `check_in`, `comptable` |
 | `Actif` | décoche = connexion refusée immédiatement |
 | `Nouveau mot de passe` | mot de passe initial en clair, accepté une fois puis chiffré et effacé |
 | `Mot de passe (chiffré)` | empreinte scrypt, jamais affichée dans l'application |
 
 Un super admin crée et modifie les comptes depuis **Utilisateurs**. Un mot de passe fait au moins 12 caractères ; laisser le champ vide conserve l'actuel. Le dernier super admin actif ne peut être ni désactivé ni rétrogradé.
 
-> L'API Airtable n'autorise pas l'ajout de choix à un champ à sélection existant. C'est pourquoi les cinq rôles vivent dans **Accès** ; `Rôle` reste synchronisé pour `super_admin`, `admin` et `staff`, et vaut vide pour les deux nouveaux rôles.
+> Les cinq rôles sont stockés dans le champ **Rôle** de la table Utilisateurs. La valeur est relue à chaque requête ; le dernier super admin actif est protégé.
 
 Protection contre les essais : 8 tentatives par adresse IP toutes les 15 minutes.
 
@@ -434,9 +434,7 @@ formulaires/
 ├─ Dockerfile, docker-compose.yml, .env.example
 workflows/
 ├─ deploy_forms.js                    crée / met à jour le workflow n8n forms_api
-├─ setup_access.cjs                   vérifie/ajoute Archivé et Accès (schéma seulement)
-├─ inspect_import.cjs                 lecture seule : mappings d'import
-├─ patch_access.cjs                   corrige City + exclut les archivés dans n8n
+├─ setup_access.cjs                   vérifie Archivé et les 5 choix de Rôle (schéma seulement)
 ├─ test/forms_api.cjs                 tests des webhooks
 └─ test/formulaires_e2e.cjs           test de bout en bout de l'app
 ```
@@ -450,10 +448,9 @@ workflows/
 - **Chargement du dashboard** : ~5 à 10 s (lecture de 12 tables via n8n). Ensuite tout est instantané.
 - Le webhook **`/webhook/suivi-saison`** (régénération Excel) existait avant et **n'est pas protégé** : toute personne connaissant l'URL peut relancer la génération (sans pouvoir lire les données). À protéger plus tard si besoin.
 - Le limiteur de tentatives est en mémoire : il repart à zéro au redémarrage du conteneur.
-- Les membres du groupe sont ajoutés par l'admin (le formulaire client ne crée que le client lui-même).
+- Les membres du groupe sont ajoutés par l'admin (le formulaire client ne crée qu'un contact et une demande de séjour).
 - **Airtable n'autorise pas la suppression d'un champ par API.** Un champ de diagnostic temporaire (`__probe`) peut rester dans `Utilisateurs` : le supprimer manuellement dans l'interface Airtable.
 - Les lignes archivées restent dans Airtable (champ `Archivé`). Les écrans et les générateurs Excel/contrats les ignorent. Pour restaurer une ligne, décocher `Archivé` dans Airtable.
-- Le correctif ville / code postal ne s'applique qu'aux **futurs imports**. Aucune fiche existante n'a été modifiée ; une correction de masse doit être précédée d'un aperçu validé.
 
 ## 10. Dépannage
 
@@ -461,7 +458,7 @@ workflows/
 |---|---|
 | « Service indisponible (n8n) » à la connexion | n8n arrêté ou `N8N_URL` faux. Vérifier que le workflow **forms_api** est actif. |
 | Chargement du dashboard en erreur 403 | `N8N_FORMS_KEY` différent de la valeur de l'identifiant n8n *Formulaires — clé serveur*. |
-| « Compte désactivé » / « Rôle non autorisé » | Vérifier `Actif` et `Accès` dans la table Utilisateurs. |
+| « Compte désactivé » / « Rôle non autorisé » | Vérifier `Actif` et `Rôle` dans la table Utilisateurs. |
 | « Vérification des droits indisponible » (503) | n8n ou Airtable indisponible : la vérification du rôle n'a pas pu être faite, l'accès est refusé par sécurité. |
 | « Les données ont changé depuis » en annulant | Quelqu'un a modifié les mêmes champs entre-temps : actualiser et comparer. |
 | « Origine refusée » en enregistrant | le reverse proxy ne transmet pas `Host` / `X-Forwarded-Host` (voir 6.4). |

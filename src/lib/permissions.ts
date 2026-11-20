@@ -3,9 +3,9 @@ export const ROLES = ['super_admin', 'admin', 'staff', 'check_in', 'comptable'] 
 export const roleLabel: Record<string, string> = {
   super_admin: 'Super admin', admin: 'Admin', staff: 'Staff (lecture)', check_in: 'Check-in', comptable: 'Comptable',
 };
-// Airtable refuse la modification des choix d'un singleSelect existant via son API :
-// le rôle est donc lu dans « Accès » (5 choix), avec repli sur l'ancien champ « Rôle ».
-export const roleOf = (u: Record<string, unknown>) => String(u['Accès'] || u['Rôle'] || '').trim();
+// Les 5 choix sont désormais dans « Rôle ». « Accès » reste lu en secours pour les comptes
+// créés pendant la transition, sans jamais écraser une valeur de « Rôle ».
+export const roleOf = (u: Record<string, unknown>) => String(u['Rôle'] || u['Accès'] || '').trim();
 export const isManager = (role?: string) => role === 'admin' || role === 'super_admin';
 export const isFinance = (role?: string) => role === 'check_in' || role === 'comptable';
 export const PAYMENT_FIELDS = ['Date_solde', 'Type_solde'];

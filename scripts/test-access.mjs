@@ -27,12 +27,18 @@ const data = {
     { id: id('ag1'), 'ID_Séjour': [id('stay1')], Client: [id('alice')], Guide: [id('guide')], Statut: 'Active' },
     { id: id('ag2'), 'ID_Séjour': [id('stay1')], Client: [id('bob')], Guide: [id('guide')], Statut: 'Active' },
   ],
-  Staff: [{ id: id('guide'), 'Prénom NOM': 'Guide Démonstration', Profil: ['Guide'] }], Bateau: [], Association_bateau: [], Materiel: [], Association_Materiel: [], Trajet: [], Prospects: [], Pourcentage_Annee: [],
+  Staff: [{ id: id('guide'), 'Prénom NOM': 'Guide Démonstration', Profil: ['Guide'] }], Bateau: [], Association_bateau: [], Materiel: [], Association_Materiel: [], Trajet: [], Pourcentage_Annee: [],
+  Prospects: [{ id: id('prospect1'), 'Contact ID': id('contactprospect'), 'Statut prospect': 'Nouveau', Nom: 'ROBERT', Prenom: 'Chloé', Email: 'chloe@example.invalid', 'Date début souhaitée': '2027-08-01', 'Date fin souhaitée': '2027-08-08', 'Nombre de pêcheurs': 2 }],
+  Contact: [
+    { id: id('contactalice'), Nom: 'DUPONT', Prenom: 'Alice', Email: 'alice@example.invalid', Statut: 'Client', City: 'Lyon' },
+    { id: id('contactprospect'), Nom: 'ROBERT', Prenom: 'Chloé', Email: 'chloe@example.invalid', Statut: 'Prospect', City: 'Annecy', Source: 'Formulaire web' },
+    { id: id('contactlegacy'), Nom: 'BERNARD', Prenom: 'Lucas', Email: 'lucas@example.invalid', Statut: 'Prospect', City: 'Grenoble', Source: 'Import' },
+  ],
 };
 let writes = 0;
 const selections = {
   'Séjour': { Status: ['Active', 'Attente', 'Inactive'], Formule: ['F1', 'F2'] },
-  'Comptabilité': { Type_solde: ['CB', 'VIREMENT'], Formule: ['F1', 'F2'], Type: ['Participant', 'Accompagnant'] },
+  'Comptabilité': { Type_solde: ['VIREMENT', 'CB', 'CASH'], Formule: ['F1', 'F2'], Type: ['Participant', 'Accompagnant'] },
 };
 const historyDir = await mkdtemp(join(tmpdir(), 'lapland-history-test-'));
 const mock = createServer(async (req, res) => {
@@ -94,12 +100,18 @@ try {
     const response = await call(role, '/api/admin/data'); assert.equal(response.status, 200);
     const d = await response.json();
     if (['check_in', 'comptable'].includes(role)) {
-      assert.deepEqual(d.tables.Prospects, []); assert.equal(d.tables.Clients[0].Email, undefined); assert.deepEqual(d.tables.Staff, []);
+      assert.deepEqual(d.tables.Prospects, []); assert.deepEqual(d.tables.Contact, []); assert.equal(d.tables.Clients[0].Email, undefined); assert.deepEqual(d.tables.Staff, []);
+    } else {
+      assert.ok(d.tables.Contact.some(c => c.id === id('contactalice')), 'Contact accessible aux profils non finance');
     }
   }
+  assert.equal((await call('staff', '/api/admin/save', { table: 'Contact', id: id('contactlegacy'), fields: { 'Notes relance': 'interdit' } })).status, 403);
+  const contactOp = await call('admin', '/api/admin/save', { table: 'Contact', id: id('contactlegacy'), fields: { 'Notes relance': 'test' } });
+  assert.equal(contactOp.status, 200); const contactJson = await contactOp.json();
+  assert.equal((await call('admin', '/api/admin/undo', { operationId: contactJson.operationId })).status, 200);
   assert.equal((await call('check_in', '/api/admin/save', { table: 'Comptabilité', fields: { Date_solde: '2027-01-01' } })).status, 403);
   assert.equal((await call('check_in', '/api/admin/save', { table: 'Comptabilité', id: id('compta1'), fields: { Date_solde: '2027-01-01', 'Tarif individuel': 0 } })).status, 403);
-  const changed = await call('check_in', '/api/admin/save', { table: 'Comptabilité', id: id('compta1'), fields: { Date_solde: '2027-01-01', Type_solde: 'CB' } });
+  const changed = await call('check_in', '/api/admin/save', { table: 'Comptabilité', id: id('compta1'), fields: { Date_solde: '2027-01-01', Type_solde: 'CASH' } });
   assert.equal(changed.status, 200); const operation = await changed.json();
   assert.equal((await call('staff', '/api/admin/undo', { operationId: operation.operationId })).status, 403);
   assert.equal((await call('check_in', '/api/admin/undo', { operationId: operation.operationId })).status, 200);
@@ -114,7 +126,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true });
   await mkdir('docs/images', { recursive: true });
   for (const role of roles) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     await context.addCookies([{ name: 'adm_session', value: cookie(role).split('=')[1], url: base }]);
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -127,6 +139,13 @@ try {
       await page.getByPlaceholder('Chef de groupe, participant ou statut…').fill('DUPONT');
       assert.equal(await page.locator('tbody tr').count(), 1);
       await page.getByPlaceholder('Chef de groupe, participant ou statut…').fill('');
+      await page.getByRole('button', { name: /^Contacts/ }).click();
+      await page.getByPlaceholder('Nom, email, téléphone, ville, ID…').waitFor();
+      await shot(page, 'docs/images/contacts.png', 900);
+      await page.getByPlaceholder('Nom, email, téléphone, ville, ID…').fill('ROBERT');
+      assert.equal(await page.getByText('Chloé ROBERT', { exact: true }).count(), 1);
+      await page.getByPlaceholder('Nom, email, téléphone, ville, ID…').fill('');
+      await page.getByRole('button', { name: 'Saison', exact: true }).click();
       await page.getByRole('button', { name: /Chef de groupe/ }).click();
       await row.click(); await page.getByRole('button', { name: 'Enregistrer le séjour', exact: true }).waitFor();
       await page.screenshot({ path: 'docs/images/sejour.png', fullPage: true });
@@ -145,6 +164,10 @@ try {
     }
     if (role === 'staff') {
       assert.equal(await page.getByRole('button', { name: '+ Séjour', exact: true }).count(), 0);
+      await page.getByRole('button', { name: /^Contacts/ }).click();
+      await page.getByPlaceholder('Nom, email, téléphone, ville, ID…').waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Convertir en séjour', exact: true }).count(), 0);
+      await page.getByRole('button', { name: 'Saison', exact: true }).click();
       await page.locator('tbody tr').first().click();
       await page.getByRole('button', { name: 'Compta & suivi', exact: true }).first().click();
       assert.equal(await page.locator('input:not(:disabled),select:not(:disabled),textarea:not(:disabled)').count(), 1); // sélecteur d'année uniquement
@@ -152,11 +175,13 @@ try {
     }
     if (['check_in', 'comptable'].includes(role)) {
       assert.equal(await page.getByRole('button', { name: 'Clients', exact: true }).count(), 0);
+      assert.equal(await page.getByRole('button', { name: /^Contacts/ }).count(), 0);
       await page.locator('tbody tr').first().click();
       await page.getByRole('heading', { name: 'Suivi par client', exact: true }).waitFor();
       assert.equal(await page.getByRole('button', { name: /Supprimer|Signature|Enregistrer le séjour/ }).count(), 0);
       if (role === 'check_in') {
         assert.equal(await page.locator('input').count(), 1); assert.equal(await page.locator('select').count(), 2); // année et type de solde
+        assert.ok((await page.locator('select').nth(1).locator('option').allTextContents()).includes('CASH'));
         await shot(page, 'docs/images/check-in.png', 780);
       }
       assert.equal((await call(role, '/admin/docs/n8n.pdf')).status, 403);

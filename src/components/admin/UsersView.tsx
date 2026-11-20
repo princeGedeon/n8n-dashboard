@@ -28,7 +28,7 @@ export function UsersView() {
             confirmLabel: 'Enregistrer',
           })) return;
           setBusy(true);
-          try { const { id, 'Rôle': role, ...rest } = form; await api('/api/admin/users', { id, fields: { ...rest, 'Accès': role }, ...(password ? { password } : {}) }); setPassword(''); setMessage('Compte enregistré'); await load(); }
+          try { const { id, 'Rôle': role, ...rest } = form; await api('/api/admin/users', { id, fields: { ...rest, 'Rôle': role }, ...(password ? { password } : {}) }); setPassword(''); setMessage('Compte enregistré'); await load(); }
           catch (e) { setMessage(e instanceof Error ? e.message : 'Erreur'); }
           finally { setBusy(false); }
         }}>Enregistrer</button></div>

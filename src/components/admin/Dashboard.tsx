@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ClientPanel } from './ClientPanel';
 import { action, api, txt, type Data, type Rec } from './lib';
-import { ProspectsView } from './ProspectsView';
+import { ContactsView } from './ContactsView';
+import { buildContactRows, isToProcess } from './contacts';
 import { ClientsView, SeasonView } from './SeasonView';
 import { SejourPanel } from './SejourPanel';
 import { isFinance, isManager, roleLabel } from '../../lib/permissions';
@@ -15,7 +16,7 @@ const TABLEAUX: [number, string][] = [[1, 'Réservations'], [2, 'Check-in'], [3,
 type View =
   | { kind: 'season' }
   | { kind: 'clients' }
-  | { kind: 'prospects' }
+  | { kind: 'contacts' }
   | { kind: 'users' }
   | { kind: 'client'; id: string | null }
   | { kind: 'sejour'; id: string | null; preset?: Rec };
@@ -88,8 +89,8 @@ export default function Dashboard() {
 
   const openClient = (id: string | null) => { if (!finance && (id || manager)) void navigate({ kind: 'client', id }); };
   const openSejour = (id: string | null, preset?: Rec) => { if (id || manager) void navigate({ kind: 'sejour', id, preset }); };
-  const nouveaux = (data?.tables.Prospects ?? []).filter(p => !p['Statut prospect'] || p['Statut prospect'] === 'Nouveau').length;
-  const tab = (k: 'season' | 'clients' | 'prospects', label: string) => (
+  const nouveaux = useMemo(() => (data ? buildContactRows(data.tables).filter(isToProcess).length : 0), [data]);
+  const tab = (k: 'season' | 'clients' | 'contacts', label: string) => (
     <button type="button" onClick={() => navigate({ kind: k })}
       className={`rounded-md px-3 py-1.5 text-sm font-medium ${view.kind === k ? 'bg-white text-sky-800 shadow-sm' : 'text-sky-100 hover:bg-sky-700'}`}>
       {label}
@@ -104,7 +105,7 @@ export default function Dashboard() {
           <nav className="flex gap-1 rounded-lg bg-sky-900/40 p-1">
             {tab('season', 'Saison')}
             {!finance && tab('clients', 'Clients')}
-            {manager && tab('prospects', nouveaux ? `Prospects (${nouveaux})` : 'Prospects')}
+            {!finance && tab('contacts', nouveaux ? `Contacts (${nouveaux > 99 ? '99+' : nouveaux})` : 'Contacts')}
             {data?.user?.role === 'super_admin' && <button onClick={() => navigate({ kind: 'users' })}>Utilisateurs</button>}
           </nav>
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -160,7 +161,7 @@ export default function Dashboard() {
         )}
         {data && view.kind === 'season' && <SeasonView data={data} year={year} openSejour={openSejour} />}
         {data && !finance && view.kind === 'clients' && <ClientsView data={data} openClient={openClient} />}
-        {data && manager && view.kind === 'prospects' && <ProspectsView data={data} onSaved={onSaved} openSejour={openSejour} />}
+        {data && !finance && view.kind === 'contacts' && <ContactsView data={data} onSaved={onSaved} openSejour={openSejour} openClient={openClient} />}
         {data?.user?.role === 'super_admin' && view.kind === 'users' && <UsersView />}
         {data && !finance && view.kind === 'client' && (
           <ClientPanel key={view.id ?? 'new'} data={data} clientId={view.id} onSaved={onSaved} openClient={openClient} openSejour={openSejour} />

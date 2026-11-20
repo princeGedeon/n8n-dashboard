@@ -63,7 +63,7 @@ const rolesTable = `
 <table>
   <tr><th>Profil</th><th>Voit</th><th>Peut modifier</th><th>Ne peut pas</th></tr>
   <tr><td><strong>Super admin</strong></td><td>Tout, y compris Utilisateurs et guide technique</td><td>Tout, plus la gestion des comptes</td><td>Rien de plus que l’admin sur les séjours</td></tr>
-  <tr><td><strong>Admin</strong></td><td>Tout sauf Utilisateurs</td><td>Séjours, clients, prospects, attributions, comptabilité, envois, suppressions (archivage)</td><td>Créer ou modifier un compte</td></tr>
+  <tr><td><strong>Admin</strong></td><td>Tout sauf Utilisateurs</td><td>Séjours, clients, contacts, attributions, comptabilité, envois, suppressions (archivage)</td><td>Créer ou modifier un compte</td></tr>
   <tr><td><strong>Staff</strong></td><td>Tout sauf Utilisateurs</td><td>Rien : lecture seule</td><td>Toute écriture, tout envoi, toute suppression</td></tr>
   <tr><td><strong>Check-in</strong></td><td>Liste des séjours et « Suivi par client » (compta réduite)</td><td>Uniquement <code>Date_solde</code> et <code>Type_solde</code></td><td>Le reste du séjour, les clients, les attributions, la signature, la suppression</td></tr>
   <tr><td><strong>Comptable</strong></td><td>Liste des séjours et « Suivi par client »</td><td>Compta et suivi : formule, tarif, acomptes, solde, mails et contrats</td><td>Les informations générales du séjour, la signature, la suppression, les clients</td></tr>
@@ -86,6 +86,7 @@ const application = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
     <li>Lire les indicateurs : lits, chambres et guides</li>
     <li>Ouvrir un séjour et travailler par client</li>
     <li>Comptabilité, check-in et comptable</li>
+    <li>Rechercher dans les contacts et convertir un prospect</li>
     <li>Confirmer, annuler et supprimer sans risque</li>
     <li>Gérer les utilisateurs (super admin)</li>
     <li>Bonnes pratiques et dépannage</li>
@@ -94,7 +95,7 @@ const application = `<!doctype html><html lang="fr"><head><meta charset="utf-8">
 
 <h2>1. Se connecter et comprendre son profil</h2>
 <p>Ouvrez <code>/admin</code>. La connexion se fait avec l’email et le mot de passe enregistrés dans la table Airtable <strong>Utilisateurs</strong>. Le mot de passe initial saisi par le super admin est accepté une seule fois, puis chiffré automatiquement.</p>
-<p>Le rôle est relu dans Airtable à chaque requête : une désactivation ou un changement de rôle s’applique immédiatement, sans attendre la fin de la session. Le rôle est stocké dans le champ <strong>Accès</strong> (5 choix). L’ancien champ <strong>Rôle</strong> reste lu en secours pour les comptes historiques.</p>
+<p>Le rôle est relu dans Airtable à chaque requête : une désactivation ou un changement de rôle s’applique immédiatement, sans attendre la fin de la session. Le rôle est stocké dans le champ <strong>Rôle</strong> (5 choix).</p>
 ${rolesTable}
 <div class="note"><strong>Important :</strong> masquer un bouton ne suffit pas. Les mêmes règles sont vérifiées côté serveur : une requête forgée avec un profil insuffisant est refusée (HTTP 403).</div>
 
@@ -140,14 +141,26 @@ ${img('sejour.png', 'Fiche séjour et suivi par client')}
 <p>Le profil check-in n’ouvre que la liste des séjours et le détail « Suivi par client ». Deux champs sont modifiables :</p>
 <ul>
   <li><code>Date_solde</code> : date de versement du solde ;</li>
-  <li><code>Type_solde</code> : <code>CB</code> ou <code>VIREMENT</code>.</li>
+  <li><code>Type_solde</code> : <code>CB</code>, <code>VIREMENT</code> ou <code>CASH</code>.</li>
 </ul>
 <p>Tout le reste est en lecture seule : informations générales du séjour, clients, attributions, acomptes, signature et suppression. Les dates sont validées au format AAAA-MM-JJ et le type de solde est contrôlé côté serveur.</p>
 ${img('check-in.png', 'Vue check-in : seuls les champs du solde sont actifs')}
 <h3>Profil comptable</h3>
 <p>Le profil comptable voit la liste des séjours et le détail « Suivi par client ». Il peut modifier la comptabilité et le suivi (formule, tarif, acomptes, solde, mails et contrats) mais pas les informations générales du séjour, ni les clients, ni les attributions. Il ne peut pas signer, envoyer un contrat, ni supprimer.</p>
 
-<h2>6. Confirmer, annuler et supprimer sans risque</h2>
+<h2>6. Contacts : clients et prospects</h2>
+<p>L’onglet <strong>Contacts</strong> lit la table Airtable <strong>Contact</strong>, qui contient à la fois les clients et les prospects. Il ne se limite donc pas aux demandes du formulaire : les anciens contacts importés et les clients déjà connus restent visibles et cherchables.</p>
+${img('contacts.png', 'Onglet Contacts : recherche, filtres et conversion')}
+<ul>
+  <li>Recherche instantanée sur nom, prénom, email, téléphone, ville, code postal et identifiant.</li>
+  <li>Filtres : tous, à traiter, prospects, clients, nouveau, en cours, converti, perdu, sans suivi.</li>
+  <li>Le rapprochement avec le suivi <code>Prospects</code> et la fiche <code>Clients</code> se fait par l’ID Airtable du contact, puis par email pour les anciennes lignes.</li>
+  <li><strong>Convertir en séjour</strong> retrouve ou crée la fiche client, pré-remplit le séjour, puis marque le contact comme client et le suivi comme converti.</li>
+  <li>Le profil staff voit les contacts en lecture seule ; check-in et comptable n’y ont pas accès.</li>
+</ul>
+<div class="note">Un contact sans email ne peut pas être converti automatiquement : complétez l’email dans Airtable avant de créer la fiche client.</div>
+
+<h2>7. Confirmer, annuler et supprimer sans risque</h2>
 <p>Toute écriture passe par une boîte de dialogue avec deux choix : <strong>Annuler</strong> et <strong>Confirmer</strong>. Le bouton Annuler est sélectionné par défaut ; la touche Échap annule. La fenêtre rappelle la table concernée et un résumé des champs modifiés.</p>
 ${img('confirmation.png', 'Confirmation centrée avant écriture')}
 <h3>Annuler une modification déjà enregistrée</h3>
@@ -159,7 +172,7 @@ ${img('confirmation.png', 'Confirmation centrée avant écriture')}
 <h3>Envois d’emails et signature</h3>
 <p>L’envoi de contrats et la demande de signature sont confirmés avec le nombre de destinataires. Un email déjà parti ne peut pas être rappelé depuis l’application : la fenêtre le rappelle explicitement. L’annulation d’une signature se fait dans l’outil de signature, pas dans le dashboard.</p>
 
-<h2>7. Gérer les utilisateurs (super admin)</h2>
+<h2>8. Gérer les utilisateurs (super admin)</h2>
 <p>Le bouton <strong>Utilisateurs</strong> n’apparaît que pour le super admin. Il permet de créer un compte, changer son nom, son email, son rôle, son état actif et son mot de passe.</p>
 ${img('utilisateurs.png', 'Gestion des comptes (super admin)')}
 <ul>
@@ -168,13 +181,13 @@ ${img('utilisateurs.png', 'Gestion des comptes (super admin)')}
   <li>Le dernier super admin actif ne peut pas être désactivé ni rétrogradé.</li>
   <li>Un email ne peut être utilisé que par un seul compte.</li>
 </ul>
-<div class="note">Airtable n’autorise pas l’ajout de choix à un champ à sélection existant via son API. Les cinq rôles sont donc stockés dans <strong>Accès</strong> ; le champ historique <strong>Rôle</strong> est conservé pour les trois rôles d’origine.</div>
+<div class="note">Les cinq rôles — <code>super_admin</code>, <code>admin</code>, <code>staff</code>, <code>check_in</code> et <code>comptable</code> — sont stockés dans le champ <strong>Rôle</strong> de la table Utilisateurs.</div>
 
-<h2>8. Bonnes pratiques et dépannage</h2>
+<h2>9. Bonnes pratiques et dépannage</h2>
 <table>
   <tr><th>Situation</th><th>Que faire</th></tr>
   <tr><td>« Session expirée »</td><td>Reconnectez-vous. La session dure 12 heures.</td></tr>
-  <tr><td>« Compte désactivé » ou « Rôle non autorisé »</td><td>Demandez au super admin de vérifier <strong>Actif</strong> et <strong>Accès</strong> dans Utilisateurs.</td></tr>
+  <tr><td>« Compte désactivé » ou « Rôle non autorisé »</td><td>Demandez au super admin de vérifier <strong>Actif</strong> et <strong>Rôle</strong> dans Utilisateurs.</td></tr>
   <tr><td>« Vérification des droits indisponible » (503)</td><td>Le service n8n ou Airtable ne répond pas. Réessayez ; si cela persiste, prévenez l’administrateur technique.</td></tr>
   <tr><td>« Les données ont changé depuis »</td><td>Quelqu’un a modifié les mêmes champs. Actualisez, comparez, puis recommencez si nécessaire.</td></tr>
   <tr><td>Une ligne a disparu</td><td>Elle a probablement été archivée. Un administrateur peut la restaurer dans Airtable en décochant <strong>Archivé</strong>.</td></tr>
@@ -187,7 +200,7 @@ const technical = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><t
 <section class="cover">
   <p class="kicker">Lapland · Documentation technique</p>
   <h1>n8n, Airtable<br>et exploitation</h1>
-  <p class="lead">Architecture, workflows, droits, déploiement, sécurité, imports et maintenance.</p>
+  <p class="lead">Architecture, workflows, droits, déploiement, sécurité et maintenance.</p>
   <div class="rule"></div>
   <p class="meta">Version du ${new Date().toLocaleDateString('fr-FR')} · Aucun secret n’est imprimé dans ce document.<br>
   Les identifiants réels restent dans le fichier <code>.env</code> du serveur et dans le coffre de l’organisation.</p>
@@ -200,7 +213,6 @@ const technical = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><t
     <li>Variables d’environnement</li>
     <li>Déploiement et sauvegardes</li>
     <li>Sécurité et matrice des droits</li>
-    <li>Import Dural : ville et code postal</li>
     <li>Archivage et générateurs de documents</li>
     <li>Tests, diagnostic et runbook</li>
   </ol>
@@ -221,14 +233,14 @@ Airtable — base appIqnSsj9drQRUvT</pre>
 <p>Les actions longues (tableaux Excel, contrats, envois) passent par des webhooks n8n dédiés, appelés uniquement par le serveur Astro après vérification du rôle.</p>
 
 <h2>2. Workflows n8n et identifiants</h2>
+<p>Instance : <a href="https://n8n.srv1004594.hstgr.cloud">n8n.srv1004594.hstgr.cloud</a>. Chaque nom ouvre directement le workflow correspondant.</p>
 <table>
   <tr><th>Workflow</th><th>ID</th><th>État</th><th>Rôle</th></tr>
-  <tr><td>suivi_saison</td><td><code>kxhMKoct5mU2kjuG</code></td><td>actif</td><td>Génération des tableaux Excel de la saison</td></tr>
-  <tr><td>forms_api</td><td><code>rGyhhOFhIiAzSRWU</code></td><td>actif</td><td>Lecture/écriture Airtable, schéma, connexion, notifications</td></tr>
-  <tr><td>mail_assistant</td><td><code>8BPvPPVKxdDTaDRz</code></td><td>inactif</td><td>Tri des emails entrants (Gmail → extracteur → switch)</td></tr>
-  <tr><td>sync_contacts</td><td><code>JvASHOn8OhVtWy4Y</code></td><td>inactif, mode test</td><td>Synchronisation des contacts ; ne traite que les nouveaux/modifiés par défaut</td></tr>
-  <tr><td>contrats_generator</td><td><code>s1SPTKvbs2YRKRgm</code></td><td>—</td><td>Préparation des contrats (docx + pdf)</td></tr>
-  <tr><td>My workflow</td><td><code>90t0ZCkEe47DMrBo</code></td><td>—</td><td>Ancien import Dural (mapping ville / code postal corrigé)</td></tr>
+  <tr><td><a href="https://n8n.srv1004594.hstgr.cloud/workflow/kxhMKoct5mU2kjuG">suivi_saison</a></td><td><code>kxhMKoct5mU2kjuG</code></td><td>actif</td><td>Génération des tableaux Excel de la saison</td></tr>
+  <tr><td><a href="https://n8n.srv1004594.hstgr.cloud/workflow/rGyhhOFhIiAzSRWU">forms_api</a></td><td><code>rGyhhOFhIiAzSRWU</code></td><td>actif</td><td>Lecture/écriture Airtable, schéma, connexion, notifications</td></tr>
+  <tr><td><a href="https://n8n.srv1004594.hstgr.cloud/workflow/8BPvPPVKxdDTaDRz">mail_assistant</a></td><td><code>8BPvPPVKxdDTaDRz</code></td><td>inactif</td><td>Tri des emails entrants (Gmail → extracteur → switch)</td></tr>
+  <tr><td><a href="https://n8n.srv1004594.hstgr.cloud/workflow/JvASHOn8OhVtWy4Y">sync_contacts</a></td><td><code>JvASHOn8OhVtWy4Y</code></td><td>inactif, mode test</td><td>Synchronisation des contacts ; ne traite que les nouveaux/modifiés par défaut</td></tr>
+  <tr><td><a href="https://n8n.srv1004594.hstgr.cloud/workflow/s1SPTKvbs2YRKRgm">contrats_generator</a></td><td><code>s1SPTKvbs2YRKRgm</code></td><td>—</td><td>Préparation des contrats (docx + pdf)</td></tr>
 </table>
 <p>Les identifiants de workflows sont aussi centralisés dans <code>workflows/ids.json</code>. Les scripts de déploiement lisent ce fichier pour éviter les divergences.</p>
 <div class="note">Les workflows <code>mail_assistant</code> et <code>sync_contacts</code> restent inactifs tant que leur recette métier n’est pas validée. <code>sync_contacts</code> ne doit jamais lancer une synchronisation complète sans déclenchement manuel explicite.</div>
@@ -269,7 +281,7 @@ sudo journalctl -u formulaires -n 100 --no-pager</pre>
   <li><strong>CSRF</strong> : toute requête non GET doit présenter une origine identique à l’hôte.</li>
   <li><strong>Anti-force brute</strong> : limitation par adresse IP sur la connexion.</li>
   <li><strong>Rôle relu à chaque requête</strong> dans Airtable : une révocation est immédiate.</li>
-  <li><strong>Écritures</strong> : liste blanche de tables et de champs ; validation des dates et du type de solde ; contrôle serveur du rôle.</li>
+  <li><strong>Écritures</strong> : liste blanche de tables et de champs ; validation des dates et du type de solde (<code>VIREMENT</code>, <code>CB</code>, <code>CASH</code>) ; contrôle serveur du rôle.</li>
   <li><strong>Suppression</strong> : archivage uniquement, avec refus si des données liées ou des paiements existent.</li>
   <li><strong>Journal</strong> : valeurs avant/après, auteur, horodatage ; annulation refusée en cas de conflit.</li>
 </ul>
@@ -282,31 +294,19 @@ sudo journalctl -u formulaires -n 100 --no-pager</pre>
   <tr><td>Archiver</td><td>oui</td><td>oui</td><td>non</td><td>non</td><td>non</td></tr>
   <tr><td>Gérer les comptes</td><td>oui</td><td>non</td><td>non</td><td>non</td><td>non</td></tr>
 </table>
-<p>Les profils <code>check_in</code> et <code>comptable</code> ne reçoivent que les tables Clients (nom/prénom), Séjour (dates, groupe, statut) et Comptabilité. Les emails clients, prospects, staff, matériel et trajets ne sont pas chargés dans leur navigateur.</p>
+<p>Les profils <code>check_in</code> et <code>comptable</code> ne reçoivent que les tables Clients (nom/prénom), Séjour (dates, groupe, statut) et Comptabilité. Les emails clients, contacts, prospects, staff, matériel et trajets ne sont pas chargés dans leur navigateur.</p>
 
-<h2>6. Import Dural : ville et code postal</h2>
-<p>Le workflow <strong>My workflow</strong> (<code>90t0ZCkEe47DMrBo</code>) contenait un mapping erroné : la ville n’était conservée que si la valeur était numérique, puis le texte « (code postal) » était ajouté. Résultat : <code>City</code> recevait un code postal et <code>Postal Code</code> recevait une valeur suffixée d’un espace.</p>
-<table>
-  <tr><th>Champ Airtable</th><th>Ancien mapping</th><th>Mapping corrigé</th></tr>
-  <tr><td><code>City</code></td><td><code>(typeof $json.City === 'number' ? $json.City : '') + ' (code postal)'</code></td><td><code>$json.City == null ? '' : String($json.City).trim()</code></td></tr>
-  <tr><td><code>Postal Code</code></td><td><code>$json['Postal Code'] + ' '</code></td><td>inchangé (valeur source nettoyée côté import)</td></tr>
-</table>
-<p>Le correctif s’applique aux <strong>futurs imports</strong>. Il ne modifie aucune fiche existante. Pour corriger d’anciennes fiches, produisez d’abord un aperçu (nombre de lignes, exemples avant/après) et faites valider le lot avant toute écriture.</p>
-<pre>node workflows/inspect_import.cjs   # lecture seule : repère les mappings
-node workflows/patch_access.cjs     # diagnostic ; --apply pour corriger et sauvegarder l’ancienne version</pre>
-<div class="danger">Ne relancez pas l’import Dural sur des données déjà importées : vous créeriez des doublons. Le script de correctif ne déclenche aucun import.</div>
-
-<h2>7. Archivage et générateurs de documents</h2>
+<h2>6. Archivage et générateurs de documents</h2>
 <p>Le champ booléen <strong>Archivé</strong> a été ajouté aux tables Clients, Prospects, Séjour, Comptabilité, Association_Logement, Association_Guides, Association_bateau, Association_Materiel et Trajet. L’API de données masque les lignes archivées.</p>
 <p>Les générateurs <code>suivi_saison</code> et <code>contrats_generator</code> excluent désormais les lignes archivées avant de construire les documents. Le filtre est appliqué dans le code des nœuds, et non dans Airtable : aucune donnée n’est supprimée.</p>
 <pre>.filter(j => j && j.id && !(j.fields || j)['Archivé'])</pre>
 <p>Le script <code>workflows/setup_access.cjs</code> vérifie la présence des champs. Airtable n’autorise pas la suppression d’un champ par API : un champ de diagnostic temporaire peut rester à supprimer manuellement dans l’interface.</p>
 
-<h2>8. Tests, diagnostic et runbook</h2>
+<h2>7. Tests, diagnostic et runbook</h2>
 <table>
   <tr><th>Symptôme</th><th>Vérification</th></tr>
   <tr><td>403 « Origine refusée »</td><td>Appel API sans en-tête <code>Origin</code>, ou reverse proxy qui réécrit l’hôte. Vérifier <code>X-Forwarded-Host</code>.</td></tr>
-  <tr><td>403 « Compte désactivé »</td><td>Champ <strong>Actif</strong> ou rôle <strong>Accès</strong> dans Utilisateurs.</td></tr>
+  <tr><td>403 « Compte désactivé »</td><td>Champ <strong>Actif</strong> ou rôle <strong>Rôle</strong> dans Utilisateurs.</td></tr>
   <tr><td>503 « Vérification des droits indisponible »</td><td>n8n ou Airtable indisponible, ou <code>N8N_FORMS_KEY</code> incorrecte.</td></tr>
   <tr><td>401 « Session expirée »</td><td>Cookie expiré, <code>SESSION_SECRET</code> changé ou horloge serveur décalée.</td></tr>
   <tr><td>Annulation refusée (409)</td><td>Les valeurs ont changé depuis l’opération. Recharger et comparer.</td></tr>
@@ -319,8 +319,7 @@ npm run build                    # build de production
 node scripts/test-access.mjs     # 5 profils + navigateur, faux n8n local
 npm run docs                     # régénère les deux PDF
 node ../workflows/setup_access.cjs          # diagnostic de schéma
-node ../workflows/setup_access.cjs --apply  # ajoute les champs manquants
-node ../workflows/inspect_import.cjs        # lecture seule</pre>
+node ../workflows/setup_access.cjs --apply  # ajoute les champs manquants</pre>
 <p>Les tests utilisent un faux n8n local et des données fictives : aucun email n’est envoyé, aucune ligne Airtable réelle n’est écrite. Les captures des PDF proviennent de ces fixtures.</p>
 <div class="ok"><strong>Après un changement de rôle ou de code :</strong> relancer <code>tsc</code>, le build et <code>test-access.mjs</code>, puis vérifier la connexion réelle avec un compte de chaque profil. Les comptes existants ne sont ni supprimés ni recréés par le déploiement.</div>
 </body></html>`;

@@ -43,7 +43,9 @@ async function findOrCreateContact(p: Person, source: string, extra: Record<stri
     const found = await readTable('Contact', `OR(LOWER(TRIM({Email}))=${q(p.email)},LOWER(TRIM({AutreEmail}))=${q(p.email)})`);
     if (found.length) return { id: found[0].id, existing: true };
   }
-  const [rec] = await writeRecords('Contact', 'POST', [{ fields: { ...personFields(p), ...extra, Source: source, 'Créé par': 'Formulaire web' } }]);
+  const [rec] = await writeRecords('Contact', 'POST', [{ fields: {
+    ...personFields(p), ...extra, Source: source, Statut: 'Prospect', AnneeStatut: new Date().getFullYear(), 'Créé par': 'Formulaire web',
+  } }]);
   return { id: (rec as Rec).id, existing: false };
 }
 
@@ -69,7 +71,7 @@ function notificationHtml(p: Person, s: { debut: string; fin: string; formule: s
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b">
 <h2 style="color:#075985">Nouvelle demande de séjour</h2>
 <table cellpadding="6" style="border-collapse:collapse">${rows.filter(([, v]) => v).map(([k, v]) => `<tr><td style="color:#64748b;vertical-align:top">${esc(k)}</td><td style="white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>
-<p>Le prospect est dans Airtable (statut « Nouveau »).${link ? ` <a href="${esc(link)}">Ouvrir l’espace admin</a> › Prospects pour le convertir en séjour.` : ''}</p></div>`;
+<p>Le prospect est dans Airtable (statut « Nouveau »).${link ? ` <a href="${esc(link)}">Ouvrir l’espace admin</a> › Contacts pour le convertir en séjour.` : ''}</p></div>`;
 }
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
@@ -106,7 +108,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   try {
     // Le formulaire ne crée plus de séjour : Contact (+ source) puis Prospect, et Aude est prévenue par email.
-    // Le séjour est créé ensuite depuis l'espace admin (Prospects › Convertir en séjour).
+    // Le séjour est créé ensuite depuis l'espace admin (Contacts › Convertir en séjour).
     const source = ['Formulaire web', sejour.source].filter(Boolean).join(' · ');
     const periode = `${frDate(sejour.debut)} → ${frDate(sejour.fin)}`;
     const common = {

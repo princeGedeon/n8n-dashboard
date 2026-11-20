@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  ASSOC, action, byId, clientName, createAssoc, euro, findAssoc, findCompta, findMateriel, first, frDate, ids, isActive, MAT,
+  ASSOC, action, api, byId, clientName, createAssoc, euro, findAssoc, findCompta, findMateriel, first, frDate, ids, isActive, MAT,
   materielLabel, num, occupants, overlaps, people, saveRecord, totalAcompte, txt, type AssocKind, type Data, type Rec, type Role,
 } from './lib';
 import { ClientPicker, Field, Pill, Select, TextInput } from './ui';
@@ -70,14 +70,34 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
       };
       const rec = await saveRecord('Séjour', fields, sejourId || undefined);
       onSaved('Séjour', rec);
-      // Séjour créé depuis un prospect : le prospect passe en « Converti »
-      if (!sejourId && preset?._prospectId) {
-        try {
-          onSaved('Prospects', await saveRecord('Prospects', {
-            'Statut prospect': 'Converti', 'Séjour créé': rec.id, 'Traité par': data.user?.nom ?? '',
-          }, String(preset._prospectId)));
-        } catch (e) {
-          errors.push(`prospect : ${e instanceof Error ? e.message : 'erreur'}`);
+      // Séjour créé depuis Contacts : le contact devient client, le suivi passe en « Converti ».
+      // Écritures internes sans seconde modale : la création du séjour a déjà été confirmée.
+      if (!sejourId && (preset?._contactId || preset?._prospectId)) {
+        const contactId = String(preset._contactId || '');
+        const prospectId = String(preset?._prospectId || '');
+        if (contactId) {
+          try {
+            const year = Number(txt(rec['Date de début']).slice(0, 4)) || new Date().getFullYear();
+            const out = await api<{ record: Rec }>('/api/admin/save', {
+              table: 'Contact', id: contactId, fields: { Statut: 'Client', AnneeStatut: year },
+            });
+            onSaved('Contact', out.record);
+          } catch (e) {
+            errors.push(`contact : ${e instanceof Error ? e.message : 'erreur'}`);
+          }
+        }
+        if (prospectId) {
+          try {
+            const out = await api<{ record: Rec }>('/api/admin/save', {
+              table: 'Prospects', id: prospectId, fields: {
+                'Statut prospect': 'Converti', 'Séjour créé': rec.id, 'Traité par': data.user?.nom ?? '',
+                ...(contactId ? { 'Contact ID': contactId } : {}),
+              },
+            });
+            onSaved('Prospects', out.record);
+          } catch (e) {
+            errors.push(`prospect : ${e instanceof Error ? e.message : 'erreur'}`);
+          }
         }
       }
 

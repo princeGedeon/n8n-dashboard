@@ -27,10 +27,11 @@ export const WRITABLE: Record<string, string[]> = {
     'Séjour', 'Remarques', 'Véhicules utilisés',
   ],
   Prospects: ['Statut prospect', 'Traité par', 'Séjour créé', 'Notes relance', 'Commentaire qualification (Prospect)'],
+  Contact: ['Statut', 'AnneeStatut', 'Notes relance', 'Ne vient pas car'],
 };
 
 // Suppression réversible : aucune ligne Airtable n'est effacée.
-for (const fields of Object.values(WRITABLE)) fields.push('Archivé');
+for (const [table, fields] of Object.entries(WRITABLE)) if (table !== 'Contact') fields.push('Archivé');
 
 // Tables avec les champs « Créé par » / « Modifié par » / « Date modification » remplis automatiquement
 export const AUDITED = new Set([...Object.keys(WRITABLE), 'Contact']);
@@ -50,8 +51,16 @@ export const CLIENT_FIELDS = [
   'Company', 'Notes relance', "Date d'entrée (Client)", 'Créé par', 'Modifié par',
 ];
 
+// Champs Contact envoyés au navigateur : identité, recherche et suivi léger.
+export const CONTACT_FIELDS = [
+  'Clé primaire (Nom + Prénom)', 'Nom', 'Prenom', 'Email', 'AutreEmail', 'Numéro de téléphone', 'Statut', 'AnneeStatut',
+  'Régime alimentaire', 'Taille', 'Moucheur', 'Address Line 1', 'Address Line 2', 'Postal Code', 'City', 'Country',
+  'Source', 'Formule du séjour', 'Nombre de pêcheurs', 'nbreAccompagnant', 'Période souhaitée', 'Notes relance',
+  'Ne vient pas car', 'ID Contact', 'Créé par', 'Date modification',
+];
+
 export const ADMIN_TABLES = [
-  'Clients', 'Séjour', 'Comptabilité', 'Logement', 'Association_Logement', 'Staff', 'Association_Guides', 'Bateau',
+  'Contact', 'Clients', 'Séjour', 'Comptabilité', 'Logement', 'Association_Logement', 'Staff', 'Association_Guides', 'Bateau',
   'Association_bateau', 'Materiel', 'Association_Materiel', 'Trajet', 'Prospects',
 ] as const;
 
