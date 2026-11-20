@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ApiError, clientName, frDate, ids, norm, people, saveRecord, txt, type Data, type Rec } from './lib';
 import { Field, Pill, TextInput } from './ui';
+import { isManager } from '../../lib/permissions';
+import { DeleteButton } from './DeleteButton';
+import { useUnsaved } from './unsaved';
 
 const IMPORTANT = ['Email', 'Numéro de téléphone', 'Régime alimentaire', 'Taille'];
 const EMPTY: Rec = { id: '', Prenom: '', Nom: '', Email: '', 'Numéro de téléphone': '', Moucheur: false };
@@ -15,6 +18,8 @@ export function ClientPanel({ data, clientId, onSaved, openClient, openSejour }:
   const clients = data.tables.Clients;
   const original = clientId ? clients.find(c => c.id === clientId) : undefined;
   const [form, setForm] = useState<Rec>(original ? { ...original } : { ...EMPTY });
+  const manager = isManager(data.user?.role);
+  const clean = useUnsaved(form);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
@@ -50,6 +55,7 @@ export function ClientPanel({ data, clientId, onSaved, openClient, openSejour }:
       const payload = Object.fromEntries(keep.map(k => [k, k === 'Moucheur' ? !!fields[k] : txt(fields[k])]));
       const rec = await saveRecord('Clients', payload, clientId || undefined, force);
       onSaved('Clients', rec);
+      clean();
       setConflict(null);
       setMsg({ tone: 'ok', text: 'Client enregistré.' });
       if (!clientId) openClient(rec.id);
@@ -81,7 +87,7 @@ export function ClientPanel({ data, clientId, onSaved, openClient, openSejour }:
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <div className="card space-y-4 lg:col-span-2">
+      <fieldset disabled={!manager} className="card space-y-4 lg:col-span-2">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">{clientId ? clientName(original) : 'Nouveau client'}</h2>
           {clientId && IMPORTANT.some(k => !txt(form[k]).trim()) && <Pill tone="warn">Fiche incomplète</Pill>}
@@ -135,12 +141,13 @@ export function ClientPanel({ data, clientId, onSaved, openClient, openSejour }:
         <div className="flex justify-end">
           <button type="button" className="btn" disabled={saving} onClick={() => save()}>{saving ? 'Enregistrement…' : 'Enregistrer le client'}</button>
         </div>
-      </div>
+        {manager && clientId && <DeleteButton table="Clients" id={clientId} onSaved={onSaved} />}
+      </fieldset>
 
       <div className="card space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Séjours</h3>
-          {clientId && <button type="button" className="btn-light" onClick={newSejour}>+ Nouveau séjour</button>}
+          {manager && clientId && <button type="button" className="btn-light" onClick={newSejour}>+ Nouveau séjour</button>}
         </div>
         {!clientId && <p className="text-sm text-slate-500">Enregistrez d’abord le client.</p>}
         {clientId && sejours.length === 0 && <p className="text-sm text-slate-500">Aucun séjour.</p>}

@@ -29,6 +29,9 @@ export const WRITABLE: Record<string, string[]> = {
   Prospects: ['Statut prospect', 'Traité par', 'Séjour créé', 'Notes relance', 'Commentaire qualification (Prospect)'],
 };
 
+// Suppression réversible : aucune ligne Airtable n'est effacée.
+for (const fields of Object.values(WRITABLE)) fields.push('Archivé');
+
 // Tables avec les champs « Créé par » / « Modifié par » / « Date modification » remplis automatiquement
 export const AUDITED = new Set([...Object.keys(WRITABLE), 'Contact']);
 

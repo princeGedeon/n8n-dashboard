@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+const technical = Astro.locals.user?.role === 'super_admin';
+---
+<Base title="Documentation — Lapland" noindex>
+  <main class="mx-auto max-w-3xl space-y-6 p-6">
+    <a class="text-sky-800 underline" href="/admin">Retour au dashboard</a>
+    <h1 class="text-2xl font-semibold">Documentation</h1>
+    <section class="card space-y-3"><h2 class="font-semibold">Application web : guide utilisateur et fonctionnement</h2>
+      <p>Recherche et tri, droits par profil, lits et chambres, comptabilité, confirmations, annulations et dépannage. Captures avec données fictives.</p>
+      <a class="btn" href="/admin/docs/application.pdf" target="_blank">Ouvrir le guide PDF</a>
+    </section>
+    {technical && <section class="card space-y-3"><h2 class="font-semibold">n8n, Airtable et administration technique</h2>
+      <p>Architecture, workflows, clés et identifiants (sans valeurs secrètes), déploiement, sécurité, imports et maintenance.</p>
+      <a class="btn" href="/admin/docs/n8n.pdf" target="_blank">Ouvrir le guide technique PDF</a>
+    </section>}
+  </main>
+</Base>

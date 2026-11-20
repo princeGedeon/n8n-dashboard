@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ApiError, frDate, norm, saveRecord, txt, type Data, type Rec } from './lib';
 import { Pill } from './ui';
+import { DeleteButton } from './DeleteButton';
 
 const STATUTS = ['Nouveau', 'En cours', 'Converti', 'Perdu'];
 const TONE: Record<string, 'ok' | 'warn' | 'bad' | 'info'> = { Nouveau: 'warn', 'En cours': 'info', Converti: 'ok', Perdu: 'bad' };
@@ -119,6 +120,7 @@ export function ProspectsView({ data, onSaved, openSejour }: {
                 </p>
               </div>
               <div className="flex items-center gap-2">
+                <DeleteButton table="Prospects" id={p.id} onSaved={onSaved} />
                 <Pill tone={TONE[st] ?? 'info'}>{st}</Pill>
                 <select className="input w-32" value={st} disabled={busy === p.id} onChange={e => setStatut(p, e.target.value)}>
                   {STATUTS.map(s => <option key={s} value={s}>{s}</option>)}

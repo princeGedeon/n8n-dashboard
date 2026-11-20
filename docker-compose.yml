@@ -4,6 +4,32 @@ services:
     container_name: formulaires
     restart: unless-stopped
     env_file: .env
-    # Accessible depuis l'extérieur via http://IP_DU_SERVEUR:4321 (sans reverse proxy, pas de HTTPS)
+
+    # On conserve temporairement le port public
+    # pour vérifier que tout fonctionne.
     ports:
       - "0.0.0.0:4321:4321"
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=root_default"
+
+      # Domaine
+      - "traefik.http.routers.formulaires.rule=Host(`formulaire.laplandfishinglodge.com`)"
+
+      # HTTPS
+      - "traefik.http.routers.formulaires.entrypoints=websecure"
+      - "traefik.http.routers.formulaires.tls=true"
+      - "traefik.http.routers.formulaires.tls.certresolver=mytlschallenge"
+
+      # Port interne de l'application
+      - "traefik.http.services.formulaires.loadbalancer.server.port=4321"
+
+    networks:
+      - default
+      - traefik_proxy
+
+networks:
+  traefik_proxy:
+    external: true
+    name: root_default

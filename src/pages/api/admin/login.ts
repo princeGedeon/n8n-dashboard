@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { findUserByEmail, writeRecords } from '../../../lib/n8n';
 import { clearFailures, clientIp, isBlocked, recordFailure } from '../../../lib/ratelimit';
 import { createSession, hashPassword, isHttps, verifyPassword } from '../../../lib/session';
+import { roleOf } from '../../../lib/permissions';
 
 const WINDOW = 15 * 60_000;
 
@@ -50,7 +51,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect, clientAddress
     id: user.id,
     email,
     nom: String(user.Nom ?? '').trim() || email,
-    role: String(user['Rôle'] ?? 'staff'),
+    role: roleOf(user) || 'staff',
   });
   return redirect('/admin', 303);
 };

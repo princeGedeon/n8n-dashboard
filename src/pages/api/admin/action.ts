@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { callWebhook } from '../../../lib/n8n';
+import { isManager } from '../../../lib/permissions';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -10,6 +11,7 @@ const REC = /^rec[A-Za-z0-9]{14}$/;
 // - contrats : { sejourId, clientId? }                 → contrats_generator (docx + pdf, tout le séjour ou une personne)
 // - envoi    : { comptaIds: [...], mode: email|signature } → contrat_envoi (email avec PDF ou signature Yousign)
 export const POST: APIRoute = async ({ request, locals }) => {
+  if (!isManager(locals.user?.role)) return json({ error: 'Action réservée aux administrateurs' }, 403);
   const b = await request.json().catch(() => ({}));
   const who = locals.user ? `${locals.user.nom} <${locals.user.email}>` : '';
   try {

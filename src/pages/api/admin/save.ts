@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import { AUDITED, primaryKey, WRITABLE } from '../../../lib/fields';
-import { findClientsByEmail, N8nError, pourcentageForYear, writeRecords } from '../../../lib/n8n';
+import { findClientsByEmail, N8nError, pourcentageForYear, writeRecords, readTable, q } from '../../../lib/n8n';
+import { canSave } from '../../../lib/permissions';
+import { storeChange, type Change } from '../../../lib/history';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -19,6 +21,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!allowed) return json({ error: `Table non modifiable : ${table}` }, 400);
   const id = body?.id ? String(body.id) : '';
   if (id && !/^rec[A-Za-z0-9]{14}$/.test(id)) return json({ error: 'Identifiant invalide' }, 400);
+  if (!body.fields || typeof body.fields !== 'object' || Array.isArray(body.fields)) return json({ error: 'Champs invalides' }, 400);
+  if (!canSave(locals.user?.role, table, id, Object.keys(body.fields))) return json({ error: 'Opération interdite pour votre profil' }, 403);
+  if (Object.keys(body.fields).some(f => !allowed.includes(f))) return json({ error: 'Champ non modifiable' }, 400);
 
   const fields: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body?.fields ?? {})) {
@@ -28,6 +33,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!Object.keys(fields).length) return json({ error: 'Aucun champ à enregistrer' }, 400);
 
   try {
+    for (const key of ['Date_acompte 1', 'Date_acompte 2', 'Date_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac']) {
+      const v = fields[key];
+      if (v !== undefined && v !== null && (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)))) return json({ error: `Date invalide : ${key}` }, 400);
+    }
+    if (fields.Type_solde != null && !['VIREMENT', 'CB'].includes(String(fields.Type_solde))) return json({ error: 'Type de solde invalide' }, 400);
+    if (fields['Archivé'] === true) {
+      if (!id) return json({ error: 'Impossible d’archiver une nouvelle fiche' }, 400);
+      if (table === 'Clients') {
+        const stays = await readTable('Séjour');
+        if (stays.some(s => s['Archivé'] !== true && ['Chef de groupe', 'Participants (Séjour)', 'Accompagnants (Séjour)'].some(f => Array.isArray(s[f]) && (s[f] as string[]).includes(id)))) {
+          return json({ error: 'Ce client est lié à un séjour non archivé : archivez d’abord le séjour.' }, 409);
+        }
+      }
+      if (table === 'Comptabilité') {
+        const [c] = await readTable(table, `RECORD_ID()=${q(id)}`);
+        if (c && ['Date_acompte 1', 'Date_acompte 2', 'Date_solde', 'Contrat signé', 'Signature ID'].some(f => !!c[f])) return json({ error: 'Une comptabilité avec paiement ou contrat signé ne peut pas être supprimée.' }, 409);
+      }
+    }
     if (table === 'Clients') {
       if ('Nom' in fields && 'Prenom' in fields) fields['Clé primaire (Nom + Prénom)'] = primaryKey(fields.Nom, fields.Prenom);
       if (!id) {
@@ -49,9 +72,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
       fields['Date modification'] = new Date().toISOString();
       if (!id) fields['Créé par'] = who;
     }
+    let change: Change | undefined;
+    let operationId: string | undefined;
+    if (id) {
+      const [previous] = await readTable(table, `RECORD_ID()=${q(id)}`);
+      if (!previous) return json({ error: 'Enregistrement introuvable' }, 404);
+      change = { table, recordId: id, userId: locals.user!.id, date: new Date().toISOString(), state: 'pending',
+        before: Object.fromEntries(Object.keys(fields).map(f => [f, previous[f] ?? null])), after: fields };
+      operationId = await storeChange(change);
+    }
     const [record] = await writeRecords(table, id ? 'PATCH' : 'POST', [id ? { id, fields } : { fields }]);
     if (!record?.id) return json({ error: 'Airtable n’a pas renvoyé la ligne enregistrée, actualisez la page' }, 502);
-    return json({ record });
+    if (change && operationId) {
+      change.after = Object.fromEntries(Object.keys(fields).map(f => [f, record[f] ?? null]));
+      change.state = 'done';
+      await storeChange(change, operationId);
+    }
+    return json({ record, operationId });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : 'Erreur' }, e instanceof N8nError ? e.status : 500);
   }

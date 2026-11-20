@@ -4,6 +4,9 @@ import {
   materielLabel, num, occupants, overlaps, people, saveRecord, totalAcompte, txt, type AssocKind, type Data, type Rec, type Role,
 } from './lib';
 import { ClientPicker, Field, Pill, Select, TextInput } from './ui';
+import { isManager } from '../../lib/permissions';
+import { DeleteButton } from './DeleteButton';
+import { useUnsaved } from './unsaved';
 
 type Props = {
   data: Data;
@@ -26,6 +29,8 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
   const [form, setForm] = useState<Rec>(original ? { ...original } : { id: '', Status: 'Attente', ...preset });
   const [plan, setPlan] = useState<Record<string, Plan>>({});
   const [withCompta, setWithCompta] = useState(true);
+  const manager = isManager(data.user?.role);
+  const clean = useUnsaved({ form, plan });
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const set = (k: string) => (v: unknown) => setForm(f => ({ ...f, [k]: v }));
@@ -104,10 +109,12 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
             errors.push(`${tasks[i].label} : ${e instanceof Error ? e.message : 'erreur'}`);
           }
         }
+        clean();
         openSejour(rec.id);
         return;
       }
       setMsg({ tone: 'ok', text: 'Séjour enregistré.' });
+      clean();
     } catch (e) {
       errors.push(e instanceof Error ? e.message : 'Erreur');
     } finally {
@@ -124,7 +131,7 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
 
   return (
     <div className="space-y-4">
-      <div className="card space-y-4">
+      <fieldset disabled={!manager} className="card space-y-4">
         <h2 className="text-lg font-semibold">{title}</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Date de début"><TextInput type="date" value={form['Date de début']} onChange={set('Date de début')} /></Field>
@@ -157,14 +164,15 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
           </div>
         )}
         {original && message}
-        {original && (
+        {manager && original && (
           <div className="flex justify-end">
             <button type="button" className="btn" disabled={saving} onClick={save}>{saving ? 'Enregistrement…' : 'Enregistrer le séjour'}</button>
           </div>
         )}
-      </div>
+        {manager && original && <DeleteButton table="Séjour" id={original.id} onSaved={onSaved} />}
+      </fieldset>
 
-      {!original && (
+      {manager && !original && (
         <div className="card space-y-3">
           <div>
             <h3 className="font-semibold">Attributions (créées en même temps que le séjour)</h3>
@@ -186,13 +194,13 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
         </div>
       )}
 
-      {original && <ContractBar sejour={original} data={data} />}
+      {manager && original && <ContractBar sejour={original} data={data} />}
 
       {original && (
         <div className="card space-y-3">
           <div>
             <h3 className="font-semibold">Suivi par client</h3>
-            <p className="text-xs text-slate-500">Chambre, guide, bateau et matériel sont enregistrés dès qu’on les choisit. Après avoir ajouté des personnes au séjour, cliquez sur « Enregistrer le séjour ».</p>
+            <p className="text-xs text-slate-500">Chaque attribution est enregistrée après confirmation. Une chambre peut contenir plusieurs lits. Après avoir ajouté des personnes au séjour, cliquez sur « Enregistrer le séjour ».</p>
           </div>
           {persons.length === 0 && <p className="text-sm text-slate-500">Aucune personne liée.</p>}
           {persons.map(p => (
@@ -201,7 +209,7 @@ export function SejourPanel({ data, sejourId, preset, onSaved, openSejour, openC
         </div>
       )}
 
-      {original && <TrajetsSection data={data} sejour={original} onSaved={onSaved} />}
+      {original && <fieldset disabled={!manager}><TrajetsSection data={data} sejour={original} onSaved={onSaved} /></fieldset>}
     </div>
   );
 }
@@ -212,7 +220,7 @@ type Busy = { key: string; tone?: 'ok' | 'bad'; text?: string };
 export function useContractActions() {
   const [state, setState] = useState<Busy>({ key: '' });
   const run = async (key: string, label: string, body: Record<string, unknown>, confirmText?: string) => {
-    if (confirmText && !confirm(confirmText)) return;
+    // La modale de confirmation est centralisée dans action(), y compris la signature.
     setState({ key });
     try {
       const r = await action<{ resultats?: { personne: string; ok: boolean; message: string }[] }>(body);
@@ -319,10 +327,12 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
 }) {
   const { tables, choices } = data;
   const compta = findCompta(tables, sejour.id, clientId);
+  const manager = isManager(data.user?.role);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Rec>(compta ? { ...compta } : {
     id: '', Type: role === 'Accompagnant' ? 'Accompagnant' : 'Participant', Formule: sejour.Formule ?? '',
   });
+  const clean = useUnsaved(form);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
@@ -351,6 +361,7 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
     const rec = await saveRecord('Comptabilité', fields, compta?.id);
     onSaved('Comptabilité', rec);
     setForm({ ...rec });
+    clean(rec);
     setOk(`Compta enregistrée à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`);
   });
 
@@ -387,7 +398,7 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
         {sigStatus && !signed && <Pill tone={sigStatus === 'Erreur' || sigStatus === 'Refusé' ? 'bad' : 'info'}>{sigStatus}</Pill>}
         {compta && <span className="text-xs text-slate-600">Tarif {euro(num(compta['Tarif individuel']))} · TotalAcompte {euro(totalAcompte(compta))}</span>}
         <div className="ml-auto flex flex-wrap gap-1">
-          <button type="button" className="btn-light" disabled={!!contrat.state.key}
+          {manager && <><button type="button" className="btn-light" disabled={!!contrat.state.key}
             onClick={() => contrat.run('gen', 'Génération lancée (docx + pdf dans Drive d’ici une minute).', { type: 'contrats', sejourId: sejour.id, clientId })}>
             {contrat.state.key === 'gen' ? '…' : 'Contrat'}
           </button>
@@ -403,11 +414,12 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
               </button>
             </>
           )}
+          </>}
           <button type="button" className="btn-light" onClick={() => setOpen(o => !o)}>{open ? 'Fermer' : 'Compta & suivi'}</button>
         </div>
       </div>
       {contrat.state.text && <p className={`mx-3 mb-2 rounded-md px-3 py-1.5 text-xs ${contrat.state.tone === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{contrat.state.text}</p>}
-      <div className="grid gap-3 border-t border-slate-100 p-3 sm:grid-cols-4">
+      <fieldset disabled={!manager} className="grid gap-3 border-t border-slate-100 p-3 sm:grid-cols-4">
         {KINDS.map(kind => (
           <Field key={kind} label={KIND_LABEL[kind] + (busy === kind ? ' (enregistrement…)' : '')}>
             <Select value={current(kind)} onChange={v => saveAssoc(kind, v)} options={options[kind]} empty="— non attribué —" missing={kind === 'logement' && !current(kind)} />
@@ -416,9 +428,9 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
         <Field label="Matériel">
           <MaterielPick options={options.materiel} selected={mats.flatMap(r => ids(r.Materiel))} onAdd={addMat} onRemove={removeMat} busy={busy === 'materiel'} />
         </Field>
-      </div>
+      </fieldset>
       {open && (
-        <div className="space-y-3 border-t border-slate-100 bg-slate-50 p-3">
+        <fieldset disabled={!manager} className="space-y-3 border-t border-slate-100 bg-slate-50 p-3">
           <div className="grid gap-3 sm:grid-cols-4">
             <Field label="Type"><Select value={form.Type} onChange={set('Type')} options={cc.Type ?? []} /></Field>
             <Field label="Formule"><Select value={form.Formule} onChange={set('Formule')} options={cc.Formule ?? choices['Séjour']?.Formule ?? []} /></Field>
@@ -444,7 +456,8 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
             {ok && <span className="text-sm text-emerald-700">{ok}</span>}
             <button type="button" className="btn" disabled={busy === 'compta'} onClick={saveCompta}>{busy === 'compta' ? 'Enregistrement…' : compta ? 'Mettre à jour la compta' : 'Créer la ligne compta'}</button>
           </div>
-        </div>
+          {manager && compta && <DeleteButton table="Comptabilité" id={compta.id} onSaved={onSaved} />}
+        </fieldset>
       )}
       {err && <p className="border-t border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
     </div>
@@ -491,6 +504,7 @@ function TrajetEditor({ data, sejour, trajet, onSaved, onCancel }: {
 }) {
   const isNew = trajet.id.startsWith('draft-');
   const [form, setForm] = useState<Rec>({ ...trajet });
+  const clean = useUnsaved(form);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const set = (k: string) => (v: unknown) => setForm(f => ({ ...f, [k]: v }));
@@ -517,7 +531,7 @@ function TrajetEditor({ data, sejour, trajet, onSaved, onCancel }: {
         Remarques: txt(form.Remarques),
       }, isNew ? undefined : trajet.id);
       onSaved('Trajet', rec);
-      if (!isNew) setForm({ ...rec });
+      if (!isNew) { setForm({ ...rec }); clean(rec); }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Erreur');
     } finally {

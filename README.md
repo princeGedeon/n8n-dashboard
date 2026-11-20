@@ -2,8 +2,9 @@
 
 Application web (Astro + React + Tailwind) qui écrit **directement dans Airtable** (base *CRM LAPLAND FL*) en passant par **n8n**.
 
-- **`/admin`** : dashboard pour l'équipe (un mot de passe partagé).
+- **`/admin`** : dashboard pour l'équipe (comptes et rôles dans la table Airtable **Utilisateurs**).
 - **`/`** : formulaire public de demande de réservation pour les clients.
+- **`/admin/documentation`** : les deux guides PDF (utilisateur et technique).
 
 ---
 
@@ -12,7 +13,7 @@ Application web (Astro + React + Tailwind) qui écrit **directement dans Airtabl
 ### Dashboard admin (`/admin`)
 | Onglet / écran | Ce qu'on y fait |
 |---|---|
-| **Saison** | Liste des séjours de l'année choisie, avec pastilles de complétude par séjour : compta, mail de confirmation, contrat signé, chambre, guide (ex. `2/3` = 2 personnes sur 3 faites). Totaux CA et **TotalAcompte versé** (acompte 1 + acompte 2 dont la date est remplie). |
+| **Saison** | Liste des séjours de l'année choisie. **Recherche instantanée** sur le chef de groupe, les participants et le statut ; **tri croissant/décroissant** sur chaque colonne. Indicateurs distincts : **Lits attribués** (`2/3`), **Chambres utilisées** (logements distincts), **Guides assignés** (guides distincts). Totaux CA et **TotalAcompte versé** (acompte 1 + acompte 2 dont la date est remplie). |
 | **Clients** | Recherche instantanée (nom, email, téléphone) parmi tous les clients, sans requête réseau. Bouton « Nouveau client ». |
 | **Fiche client** | Modifier la fiche ; champs importants vides en orange ; **alerte doublon** (même email ou même nom + prénom) ; liste de ses séjours ; « + Nouveau séjour » pré-rempli avec la formule de l'an dernier. |
 | **Séjour** | Dates, statut, formule, logement principal, chef de groupe, participants, accompagnants, brief, remarques. Alerte si une personne a déjà un séjour sur ces dates. |
@@ -22,6 +23,26 @@ Application web (Astro + React + Tailwind) qui écrit **directement dans Airtabl
 | **Régénérer les Excel** | Relance le workflow `suivi_saison` pour l'année choisie (fichiers Google Drive mis à jour en 1 à 2 minutes). |
 
 Les données sont chargées **une fois** à l'ouverture (bouton *Actualiser* pour recharger). Chaque enregistrement envoie **une seule** requête et met à jour l'écran sans tout recharger.
+
+Toute écriture ouvre une confirmation **Annuler / Confirmer**. Une modification enregistrée peut être annulée depuis le bandeau affiché en haut du dashboard, tant que les mêmes champs n'ont pas changé entre-temps.
+
+### Droits par profil
+
+| Profil | Accès |
+|---|---|
+| **Super admin** | Tout, plus la gestion des comptes (`/admin` → *Utilisateurs*) et le guide technique PDF. |
+| **Admin** | Tout sauf la création/modification des comptes. |
+| **Staff** | Lecture seule. |
+| **Check-in** | Liste des séjours + « Suivi par client » ; seuls `Date_solde` et `Type_solde` sont modifiables. |
+| **Comptable** | Liste des séjours + « Suivi par client » ; compta et suivi modifiables, sans signature, envoi, suppression ni informations générales du séjour. |
+
+Le rôle est relu dans Airtable à **chaque requête** : désactivation et changement de rôle sont immédiats. Les contrôles sont faits côté serveur (une requête forgée est refusée), pas seulement en masquant des boutons.
+
+### Documentation PDF
+
+- `/admin/documentation` → **guide utilisateur** (recherche, tri, lits/chambres/guides, rôles, confirmations, annulations, dépannage).
+- Le même écran propose le **guide technique** (n8n, Airtable, déploiement, sécurité, imports) aux super admins.
+- Les PDF sont générés par `npm run docs` et servis depuis `docs/`. Les captures utilisent des données fictives.
 
 Les montants d'acompte et de solde sont **calculés par Airtable** (formules) ; on saisit seulement le tarif, les dates de versement et les types de paiement.
 
@@ -49,19 +70,25 @@ Tables modifiables : Clients, Séjour, Comptabilité, Association_Logement, Asso
 
 ---
 
-## 2. Mot de passe admin : où le définir
+## 2. Comptes et connexion
 
-Le mot de passe est stocké **dans n8n**, pas dans l'app :
+Les comptes sont stockés dans la table Airtable **Utilisateurs** :
 
-1. n8n → **Overview › Credentials** (ou *Identifiants*).
-2. Ouvrir **« Formulaires — mot de passe admin »** (type *Basic Auth*).
-3. Laisser l'utilisateur **`admin`**, changer le **mot de passe**, enregistrer.
+| Champ | Usage |
+|---|---|
+| `Email` | identifiant de connexion (unique, insensible à la casse) |
+| `Nom` | affiché dans le dashboard |
+| `Accès` | rôle : `super_admin`, `admin`, `staff`, `check_in`, `comptable` |
+| `Rôle` | ancien champ à 3 choix, conservé en secours pour les comptes historiques |
+| `Actif` | décoche = connexion refusée immédiatement |
+| `Nouveau mot de passe` | mot de passe initial en clair, accepté une fois puis chiffré et effacé |
+| `Mot de passe (chiffré)` | empreinte scrypt, jamais affichée dans l'application |
 
-C'est pris en compte immédiatement (pas besoin de redémarrer l'app). Les personnes déjà connectées restent connectées jusqu'à la fin de leur session (12 h max) ; cliquer sur *Déconnexion* pour en sortir.
+Un super admin crée et modifie les comptes depuis **Utilisateurs**. Un mot de passe fait au moins 12 caractères ; laisser le champ vide conserve l'actuel. Le dernier super admin actif ne peut être ni désactivé ni rétrogradé.
 
-> Un mot de passe initial a été généré et écrit en commentaire dans `formulaires/.env`. **Changez-le dans n8n puis supprimez cette ligne.**
+> L'API Airtable n'autorise pas l'ajout de choix à un champ à sélection existant. C'est pourquoi les cinq rôles vivent dans **Accès** ; `Rôle` reste synchronisé pour `super_admin`, `admin` et `staff`, et vaut vide pour les deux nouveaux rôles.
 
-Protection contre les essais : 5 tentatives par adresse IP toutes les 15 minutes.
+Protection contre les essais : 8 tentatives par adresse IP toutes les 15 minutes.
 
 ### Clé serveur (X-Forms-Key)
 Identifiant n8n **« Formulaires — clé serveur (X-Forms-Key) »** (type *Header Auth*). Sa valeur doit être **identique** à `N8N_FORMS_KEY` dans le `.env` de l'app. Pour la changer : modifier les deux, puis redémarrer l'app.
@@ -72,9 +99,12 @@ Identifiant n8n **« Formulaires — clé serveur (X-Forms-Key) »** (type *Head
 
 - Secrets uniquement côté serveur (`.env`, identifiants n8n). Rien dans le code envoyé au navigateur.
 - Session admin : cookie signé (HMAC), `HttpOnly`, `SameSite=Strict`, `Secure` en HTTPS, 12 h.
+- Rôle relu dans Airtable à chaque requête ; écritures filtrées par rôle et par liste blanche de champs.
 - Toute requête d'écriture venant d'un autre site est refusée (vérification de l'en-tête `Origin`).
 - Pages admin : `noindex`, pas de cache, interdites dans une iframe.
 - Le serveur ne transmet que des champs autorisés (liste blanche par table) ; les champs calculés ne sont jamais écrits.
+- **Suppression = archivage** (champ `Archivé`) : aucune ligne Airtable n'est effacée. Refus si un client est lié à un séjour actif ou si une comptabilité contient un paiement/contrat signé.
+- **Historique annulable** : valeurs avant/après, auteur et horodatage dans `HISTORY_DIR` ; annulation refusée si les données ont changé depuis.
 - Formulaire client : validation côté serveur, champ piège anti-robot, 5 envois par IP et par heure, captcha **Cloudflare Turnstile** facultatif.
 - Les identifiants Airtable restent dans n8n.
 
@@ -89,6 +119,7 @@ Copier `.env.example` en `.env` (déjà créé localement par le script de dépl
 | `N8N_URL` | adresse de n8n, ex. `https://n8n.srv1004594.hstgr.cloud` |
 | `N8N_FORMS_KEY` | même valeur que l'identifiant n8n *Formulaires — clé serveur* |
 | `SESSION_SECRET` | 32+ caractères aléatoires : `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+| `HISTORY_DIR` | dossier privé de l'historique annulable (défaut : `.data/history`). À sauvegarder. |
 | `TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | captcha (facultatif, vide = désactivé) |
 
 ### Activer le captcha Turnstile (gratuit)
@@ -118,9 +149,16 @@ node --env-file=.env dist/server/entry.mjs     # http://localhost:4321
 Tests automatiques (sans rien créer dans Airtable) :
 
 ```bash
-node workflows/test/forms_api.cjs                                # webhooks n8n
-node workflows/test/formulaires_e2e.cjs http://127.0.0.1:4321    # app complète (serveur lancé)
+cd formulaires
+npm run test:access                                               # 5 profils + navigateur, faux n8n local
+npm run docs                                                      # régénère docs/application.pdf et docs/n8n.pdf
+node ../workflows/test/forms_api.cjs                              # webhooks n8n
+node ../workflows/test/formulaires_e2e.cjs http://127.0.0.1:4321  # app complète (serveur lancé)
 ```
+
+`npm run test:access` vérifie les restrictions par champ, l'annulation, le conflit de version, la révocation de rôle, la recherche, le tri, les indicateurs et les PDF. Il écrit les captures dans `docs/images/`.
+
+`npm run docs` utilise Edge/Chrome en local. Sur Linux, définir `BROWSER_PATH=/usr/bin/chromium` (ou `google-chrome`). Les PDF déjà générés sont versionnés : la génération n'est pas nécessaire au déploiement.
 
 > ⚠️ Envoyer le formulaire client en local **crée réellement** un client et un séjour (statut *Attente*) dans Airtable. Passer ensuite le séjour en *Inactive*.
 
@@ -376,17 +414,29 @@ formulaires/
 ├─ src/pages/index.astro              formulaire client
 ├─ src/pages/admin/login.astro        connexion admin
 ├─ src/pages/admin/index.astro        dashboard
+├─ src/pages/admin/documentation.astro  liens vers les deux PDF
+├─ src/pages/admin/docs/[file].ts      service des PDF (technique = super admin)
 ├─ src/pages/api/client.ts            traitement du formulaire client (création client / séjour)
-├─ src/pages/api/admin/*.ts           login, logout, data (lecture), save (écriture), regenerate
+├─ src/pages/api/admin/*.ts           login, logout, data, save, action, undo, users
 ├─ src/components/admin/*.tsx         écrans du dashboard
+├─ src/components/admin/confirm.ts    dialogue Annuler / Confirmer
+├─ src/components/admin/FinanceSejour.tsx  vue réduite check-in / comptable
 ├─ src/components/client/ClientForm.tsx
 ├─ src/lib/n8n.ts                     appels aux webhooks n8n
 ├─ src/lib/fields.ts                  champs autorisés en écriture, par table
+├─ src/lib/permissions.ts             rôles et matrice des droits
+├─ src/lib/history.ts                 historique local des opérations annulables
 ├─ src/lib/session.ts                 session admin signée
-├─ src/middleware.ts                  protection /admin + anti-CSRF + en-têtes de sécurité
+├─ src/middleware.ts                  protection /admin + anti-CSRF + rôle relu
+├─ scripts/test-access.mjs            tests 5 profils + navigateur (faux n8n)
+├─ scripts/build-docs.mjs             génération des deux PDF
+├─ docs/                              PDF + captures (données fictives)
 ├─ Dockerfile, docker-compose.yml, .env.example
 workflows/
 ├─ deploy_forms.js                    crée / met à jour le workflow n8n forms_api
+├─ setup_access.cjs                   vérifie/ajoute Archivé et Accès (schéma seulement)
+├─ inspect_import.cjs                 lecture seule : mappings d'import
+├─ patch_access.cjs                   corrige City + exclut les archivés dans n8n
 ├─ test/forms_api.cjs                 tests des webhooks
 └─ test/formulaires_e2e.cjs           test de bout en bout de l'app
 ```
@@ -401,6 +451,9 @@ workflows/
 - Le webhook **`/webhook/suivi-saison`** (régénération Excel) existait avant et **n'est pas protégé** : toute personne connaissant l'URL peut relancer la génération (sans pouvoir lire les données). À protéger plus tard si besoin.
 - Le limiteur de tentatives est en mémoire : il repart à zéro au redémarrage du conteneur.
 - Les membres du groupe sont ajoutés par l'admin (le formulaire client ne crée que le client lui-même).
+- **Airtable n'autorise pas la suppression d'un champ par API.** Un champ de diagnostic temporaire (`__probe`) peut rester dans `Utilisateurs` : le supprimer manuellement dans l'interface Airtable.
+- Les lignes archivées restent dans Airtable (champ `Archivé`). Les écrans et les générateurs Excel/contrats les ignorent. Pour restaurer une ligne, décocher `Archivé` dans Airtable.
+- Le correctif ville / code postal ne s'applique qu'aux **futurs imports**. Aucune fiche existante n'a été modifiée ; une correction de masse doit être précédée d'un aperçu validé.
 
 ## 10. Dépannage
 
@@ -408,9 +461,12 @@ workflows/
 |---|---|
 | « Service indisponible (n8n) » à la connexion | n8n arrêté ou `N8N_URL` faux. Vérifier que le workflow **forms_api** est actif. |
 | Chargement du dashboard en erreur 403 | `N8N_FORMS_KEY` différent de la valeur de l'identifiant n8n *Formulaires — clé serveur*. |
+| « Compte désactivé » / « Rôle non autorisé » | Vérifier `Actif` et `Accès` dans la table Utilisateurs. |
+| « Vérification des droits indisponible » (503) | n8n ou Airtable indisponible : la vérification du rôle n'a pas pu être faite, l'accès est refusé par sécurité. |
+| « Les données ont changé depuis » en annulant | Quelqu'un a modifié les mêmes champs entre-temps : actualiser et comparer. |
 | « Origine refusée » en enregistrant | le reverse proxy ne transmet pas `Host` / `X-Forwarded-Host` (voir 6.4). |
 | Reconnexion demandée en boucle | site en HTTP alors que le cookie est `Secure` : passer en HTTPS, ou vérifier `X-Forwarded-Proto`. |
 | Erreur Airtable 422 en enregistrant | valeur refusée par Airtable (ex. champ renommé). Le message exact s'affiche ; adapter `src/lib/fields.ts`. |
 | Les listes (formules, statuts) sont vides | webhook `forms/schema` en erreur : vérifier l'exécution dans n8n › *Executions*. |
+| PDF absent ou 503 | exécuter `npm run docs`, vérifier que `docs/` est présent dans l'image Docker. |
 | Voir ce qui s'est passé | n8n › Executions (workflow *forms_api*) et `docker compose logs -f` sur le serveur. |
-"# n8n-dashboard" 

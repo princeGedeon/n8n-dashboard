@@ -1,4 +1,5 @@
 // Types et fonctions communes du dashboard (navigateur)
+import { confirmOperation } from './confirm';
 export type Rec = { id: string; [field: string]: any };
 export type Tables = Record<string, Rec[]>;
 export type Choices = Record<string, Record<string, string[]>>;
@@ -23,8 +24,27 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export const saveRecord = (table: string, fields: Record<string, unknown>, id?: string, force = false) =>
-  api<{ record: Rec }>('/api/admin/save', { table, id, fields, force }).then(r => r.record);
+export const saveRecord = async (table: string, fields: Record<string, unknown>, id?: string, force = false) => {
+  const isDelete = fields['Archivé'] === true;
+  const details = Object.entries(fields).map(([k, v]): [string, string] => [
+    k,
+    Array.isArray(v) ? `${v.length} élément(s)` : v === true ? 'oui' : v === false ? 'non' : v === null || v === '' ? '' : String(v),
+  ]);
+  if (!await confirmOperation({
+    title: isDelete ? 'Supprimer cette fiche ?' : id ? 'Confirmer la modification' : 'Confirmer la création',
+    message: isDelete
+      ? 'La fiche sera archivée, pas effacée. Elle disparaît des écrans et des documents générés ; un administrateur peut la restaurer dans Airtable.'
+      : id
+        ? 'Les valeurs ci-dessous remplaceront celles enregistrées. L’opération pourra être annulée tant que personne ne modifie les mêmes champs.'
+        : 'La fiche sera créée dans Airtable. Une création ne s’annule pas automatiquement.',
+    details,
+    confirmLabel: isDelete ? 'Supprimer (archiver)' : id ? 'Enregistrer' : 'Créer',
+    tone: isDelete ? 'danger' : 'default',
+  })) throw new Error('Opération annulée, aucune écriture effectuée');
+  const result = await api<{ record: Rec; operationId?: string }>('/api/admin/save', { table, id, fields, force });
+  if (result.operationId) window.dispatchEvent(new CustomEvent('record-saved', { detail: { operationId: result.operationId, table } }));
+  return result.record;
+};
 
 export const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
 export const first = (v: unknown) => ids(v)[0];
@@ -97,4 +117,16 @@ export const totalAcompte = (c?: Rec) =>
 // Nombre de clients occupant une liaison (une liaison peut regrouper 2 ou 3 clients : elle compte pour autant de places)
 export const occupants = (r: Rec, clientField: string) => Math.max(ids(r[clientField]).length, 1);
 
-export const action = <T = any>(body: Record<string, unknown>) => api<T>('/api/admin/action', body);
+export const action = async <T = any>(body: Record<string, unknown>): Promise<T> => {
+  const isSend = body.type === 'envoi';
+  const count = (body.comptaIds as string[] || []).length;
+  if (!await confirmOperation({
+    title: isSend ? 'Confirmer l’envoi' : 'Confirmer la génération',
+    message: isSend
+      ? `Un email ne peut pas être rappelé depuis cette application. ${body.mode === 'signature' ? 'Une demande de signature sera envoyée.' : 'Les contrats seront envoyés en pièce jointe.'}`
+      : 'Les documents existants peuvent être remplacés par la nouvelle version.',
+    details: isSend ? [['Destinataires', `${count} client(s)`], ['Mode', body.mode === 'signature' ? 'Signature électronique' : 'Email']] : undefined,
+    confirmLabel: isSend ? (body.mode === 'signature' ? 'Envoyer pour signature' : 'Envoyer les emails') : 'Générer',
+  })) throw new Error('Opération annulée');
+  return api<T>('/api/admin/action', body);
+};

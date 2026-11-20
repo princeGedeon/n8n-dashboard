@@ -6,7 +6,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "start": "node ./dist/server/entry.mjs"
+    "start": "node ./dist/server/entry.mjs",
+    "test:access": "node scripts/test-access.mjs",
+    "docs": "node scripts/build-docs.mjs"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.11",
@@ -21,6 +23,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.56.1",
     "typescript": "^7.0.2"
   }
 }

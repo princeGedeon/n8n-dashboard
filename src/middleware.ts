@@ -1,5 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { sessionUser } from './lib/session';
+import { readTable, q } from './lib/n8n';
+import { ROLES, roleOf } from './lib/permissions';
 
 const PUBLIC_ADMIN = ['/admin/login', '/api/admin/login'];
 
@@ -32,7 +34,16 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
       }
       return ctx.redirect('/admin/login');
     }
-    ctx.locals.user = user;
+    // Relecture à chaque requête : révocation et changement de rôle effectifs immédiatement.
+    try {
+      const [current] = await readTable('Utilisateurs', `RECORD_ID()=${q(user.id)}`);
+      if (!current || current.Actif !== true) return new Response('Compte désactivé', { status: 403 });
+      const role = roleOf(current);
+      if (!(ROLES as readonly string[]).includes(role)) return new Response('Rôle non autorisé', { status: 403 });
+      ctx.locals.user = { ...user, role, nom: String(current.Nom || user.nom) };
+    } catch {
+      return new Response('Vérification des droits indisponible', { status: 503 });
+    }
   }
 
   const res = await next();

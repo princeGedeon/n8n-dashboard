@@ -1,4 +1,13 @@
 @import "tailwindcss";
+/* Tailwind remet margin à 0 : sans cette règle, <dialog> s'affiche en haut à gauche. */
+dialog { margin: auto; }
+dialog::backdrop { background: rgb(15 23 42 / 52%); backdrop-filter: blur(2px); animation: backdrop-in 160ms ease-out; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog, dialog::backdrop { animation: none !important; }
+}
+fieldset:disabled .input { background: #f1f5f9; color: #475569; }
 
 @layer components {
   .input {
