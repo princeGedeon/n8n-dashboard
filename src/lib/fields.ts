@@ -13,7 +13,8 @@ export const WRITABLE: Record<string, string[]> = {
   'Comptabilité': [
     'Client', 'ID_Séjour', 'Formule', 'Type', 'Tarif individuel', 'Date_acompte 1', 'Type_acompte 1',
     'Date_acompte 2', 'Type_acompte 2', 'Date_solde', 'Type_solde', 'Mail confirmation', 'Contrat envoyé',
-    'Contrat signé', 'Email tic tac',
+    'Contrat signé', 'Email tic tac', 'Numéro de facture', 'Date de facture',
+    'Signature prestataire', 'Signature environnement', 'Message signature', 'Apposer signature bailleur',
   ],
   Association_Logement: ['ID_Séjour', 'Clients', 'Logement', 'Statut', 'Date de création'],
   Association_Guides: ['ID_Séjour', 'Client', 'Guide', 'Statut', 'Commentaires', "Date d'association"],

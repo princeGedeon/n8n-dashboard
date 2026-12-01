@@ -33,11 +33,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!Object.keys(fields).length) return json({ error: 'Aucun champ à enregistrer' }, 400);
 
   try {
-    for (const key of ['Date_acompte 1', 'Date_acompte 2', 'Date_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac']) {
+    for (const key of ['Date_acompte 1', 'Date_acompte 2', 'Date_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac', 'Date de facture']) {
       const v = fields[key];
       if (v !== undefined && v !== null && (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || !Number.isFinite(Date.parse(v)))) return json({ error: `Date invalide : ${key}` }, 400);
     }
     if (fields.Type_solde != null && !['VIREMENT', 'CB', 'CASH'].includes(String(fields.Type_solde))) return json({ error: 'Type de solde invalide' }, 400);
+    if (fields['Numéro de facture'] != null && String(fields['Numéro de facture']).length > 60) return json({ error: 'Numéro de facture trop long' }, 400);
+    if (fields['Signature prestataire'] != null && !['DocuSeal', 'Yousign'].includes(String(fields['Signature prestataire']))) return json({ error: 'Prestataire de signature invalide' }, 400);
+    if (fields['Signature environnement'] != null && !['Test', 'Production'].includes(String(fields['Signature environnement']))) return json({ error: 'Environnement de signature invalide' }, 400);
+    if ('Apposer signature bailleur' in fields) {
+      if (typeof fields['Apposer signature bailleur'] !== 'boolean') return json({ error: 'Valeur invalide : Apposer signature bailleur' }, 400);
+      // Traçabilité de l'autorisation : renseignée par le serveur, jamais par le navigateur
+      const on = fields['Apposer signature bailleur'] === true;
+      fields['Signature bailleur autorisée par'] = on && locals.user ? `${locals.user.nom} <${locals.user.email}>` : null;
+      fields['Date autorisation signature bailleur'] = on ? new Date().toISOString() : null;
+    }
     if (fields['Archivé'] === true) {
       if (!id) return json({ error: 'Impossible d’archiver une nouvelle fiche' }, 400);
       if (table === 'Clients') {

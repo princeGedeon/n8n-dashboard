@@ -12,6 +12,7 @@ export const PAYMENT_FIELDS = ['Date_solde', 'Type_solde'];
 export const ACCOUNTING_FIELDS = [
   'Formule', 'Type', 'Tarif individuel', 'Date_acompte 1', 'Type_acompte 1', 'Date_acompte 2', 'Type_acompte 2',
   'Date_solde', 'Type_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac',
+  'Numéro de facture', 'Date de facture',
 ];
 export function canSave(role: string | undefined, table: string, id: string, fields: string[]): boolean {
   if (!fields.length || table === 'Utilisateurs') return false; // route dédiée réservée au super admin

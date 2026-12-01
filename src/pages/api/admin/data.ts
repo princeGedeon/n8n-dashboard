@@ -13,6 +13,9 @@ const pick = (r: Record<string, unknown>, fields: string[]) =>
 export const GET: APIRoute = async ({ locals }) => {
   try {
     const finance = isFinance(locals.user?.role);
+    // Check-in : paiement du solde seulement. Comptable : compta, facture et document signé.
+    const comptaFields = ['Client', 'ID_Séjour', 'Formule', 'Type', 'Tarif individuel', 'Date_acompte 1', 'Type_acompte 1', 'Montant_acompte_1', 'Date_acompte 2', 'Type_acompte 2', 'Montant_acompte_2', 'Date_solde', 'Type_solde', 'Montant_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac', 'Signature statut', 'Signature client le',
+      ...(locals.user?.role === 'comptable' ? ['Numéro de facture', 'Date de facture', 'Contrat signé PDF'] : [])];
     const requested = finance ? ['Clients', 'Séjour', 'Comptabilité'] : [...ADMIN_TABLES];
     const [schema, ...lists] = await Promise.all([readSchema(), ...requested.map(t => readTable(t))]);
     lists.forEach((list, i) => { lists[i] = list.filter(r => r['Archivé'] !== true); });
@@ -22,7 +25,7 @@ export const GET: APIRoute = async ({ locals }) => {
       tables[t] =
         finance ? lists[i].map(r => pick(r, t === 'Clients' ? ['Nom', 'Prenom', 'Clé primaire (Nom + Prénom)']
           : t === 'Séjour' ? ['Date de début', 'Date de fin', 'Chef de groupe', 'Participants (Séjour)', 'Accompagnants (Séjour)', 'Status', 'Formule']
-          : ['Client', 'ID_Séjour', 'Formule', 'Type', 'Tarif individuel', 'Date_acompte 1', 'Type_acompte 1', 'Montant_acompte_1', 'Date_acompte 2', 'Type_acompte 2', 'Montant_acompte_2', 'Date_solde', 'Type_solde', 'Montant_solde', 'Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac']))
+          : comptaFields))
           : t === 'Contact' ? lists[i].map(r => pick(r, CONTACT_FIELDS))
             : t === 'Clients' ? lists[i].map(r => pick(r, CLIENT_FIELDS))
           : t === 'Prospects' ? lists[i].map(r => pick(r, PROSPECT_FIELDS))

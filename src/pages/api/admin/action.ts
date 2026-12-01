@@ -1,4 +1,4 @@
-import type { APIRoute } from 'astro';
+﻿import type { APIRoute } from 'astro';
 import { callWebhook } from '../../../lib/n8n';
 import { isManager } from '../../../lib/permissions';
 
@@ -9,7 +9,7 @@ const REC = /^rec[A-Za-z0-9]{14}$/;
 // Actions qui lancent un workflow n8n :
 // - tableaux : { annee, tableaux: [1..5] }            → suivi_saison (Google Sheets)
 // - contrats : { sejourId, clientId? }                 → contrats_generator (docx + pdf, tout le séjour ou une personne)
-// - envoi    : { comptaIds: [...], mode: email|signature } → contrat_envoi (email avec PDF ou signature Yousign)
+// - envoi    : { comptaIds: [...], mode: email|signature } → contrat_envoi (email avec PDF, ou signature DocuSeal / Yousign selon Configuration signature)
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!isManager(locals.user?.role)) return json({ error: 'Action réservée aux administrateurs' }, 403);
   const b = await request.json().catch(() => ({}));

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import {
   ASSOC, action, api, byId, clientName, createAssoc, euro, findAssoc, findCompta, findMateriel, first, frDate, ids, isActive, MAT,
   materielLabel, num, occupants, overlaps, people, saveRecord, totalAcompte, txt, type AssocKind, type Data, type Rec, type Role,
@@ -270,7 +270,7 @@ function ContractBar({ sejour, data }: { sejour: Rec; data: Data }) {
           {state.key === 'mail' ? 'Envoi…' : 'Envoyer tous par email'}
         </button>
         <button type="button" className="btn" disabled={!!state.key || !comptaIds.length}
-          onClick={() => run('sign', 'Demandes de signature envoyées (Yousign)', { type: 'envoi', mode: 'signature', comptaIds }, `Envoyer les ${comptaIds.length} contrat(s) en signature électronique (Yousign) ?`)}>
+          onClick={() => run('sign', 'Demandes de signature envoyées', { type: 'envoi', mode: 'signature', comptaIds }, `Envoyer les ${comptaIds.length} contrat(s) en signature électronique (DocuSeal ou Yousign selon la configuration) ?`)}>
           {state.key === 'sign' ? 'Envoi…' : 'Tous en signature électronique'}
         </button>
       </div>
@@ -340,6 +340,9 @@ function MaterielPick({ options, selected, onAdd, onRemove, busy = false }: {
 
 // ---------------------------------------------------------------- séjour existant : une ligne par client
 const COMPTA_DATES = ['Mail confirmation', 'Contrat envoyé', 'Contrat signé', 'Email tic tac'];
+const COMPTA_EXTRA = ['Numéro de facture', 'Date de facture', 'Signature prestataire', 'Signature environnement', 'Message signature'];
+const APPOSER = 'Apposer signature bailleur';
+const driveLink = (v: unknown) => (/^https:\/\/drive\.google\.com\//.test(txt(v)) ? txt(v) : '');
 
 function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }: {
   data: Data; sejour: Rec; clientId: string; role: Role; client?: Rec;
@@ -377,7 +380,9 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
       Client: [clientId], ID_Séjour: [sejour.id], Formule: txt(form.Formule), Type: txt(form.Type),
       'Tarif individuel': form['Tarif individuel'] === '' || form['Tarif individuel'] === undefined ? null : Number(form['Tarif individuel']),
     };
-    for (const k of ['Date_acompte 1', 'Type_acompte 1', 'Date_acompte 2', 'Type_acompte 2', 'Date_solde', 'Type_solde', ...COMPTA_DATES]) fields[k] = txt(form[k]);
+    for (const k of ['Date_acompte 1', 'Type_acompte 1', 'Date_acompte 2', 'Type_acompte 2', 'Date_solde', 'Type_solde', ...COMPTA_DATES, ...COMPTA_EXTRA]) fields[k] = txt(form[k]);
+    // Envoyé seulement si modifié : le serveur horodate alors l'autorisation
+    if (!!form[APPOSER] !== !!compta?.[APPOSER]) fields[APPOSER] = !!form[APPOSER];
     const rec = await saveRecord('Comptabilité', fields, compta?.id);
     onSaved('Comptabilité', rec);
     setForm({ ...rec });
@@ -470,6 +475,31 @@ function PersonRow({ data, sejour, clientId, role, client, onSaved, openClient }
             {COMPTA_DATES.map(k => (
               <Field key={k} label={k}><TextInput type="date" value={form[k]} onChange={set(k)} /></Field>
             ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <Field label="Numéro de facture"><TextInput maxLength={60} value={form['Numéro de facture']} onChange={set('Numéro de facture')} /></Field>
+            <Field label="Date de facture"><TextInput type="date" value={form['Date de facture']} onChange={set('Date de facture')} /></Field>
+          </div>
+          <div className="space-y-3 rounded-md border border-slate-200 bg-white p-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-semibold">Signature électronique</span>
+              {compta?.['Signature client le'] && <Pill tone="ok">Client signé le {frDate(compta['Signature client le'])}</Pill>}
+              {driveLink(compta?.['Contrat signé PDF']) && <a className="text-sky-700 underline" href={driveLink(compta?.['Contrat signé PDF'])} target="_blank" rel="noopener noreferrer">Contrat signé</a>}
+              {driveLink(compta?.['Preuve de signature']) && <a className="text-sky-700 underline" href={driveLink(compta?.['Preuve de signature'])} target="_blank" rel="noopener noreferrer">Preuve</a>}
+              {txt(compta?.['Signature dernière erreur']) && <span className="text-xs text-red-700">Erreur : {txt(compta?.['Signature dernière erreur'])}</span>}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <Field label="Prestataire (vide = par défaut)"><Select value={form['Signature prestataire']} onChange={set('Signature prestataire')} options={cc['Signature prestataire'] ?? ['DocuSeal', 'Yousign']} /></Field>
+              <Field label="Environnement (vide = par défaut)"><Select value={form['Signature environnement']} onChange={set('Signature environnement')} options={cc['Signature environnement'] ?? ['Test', 'Production']} /></Field>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <input type="checkbox" checked={!!form[APPOSER]} onChange={e => set(APPOSER)(e.target.checked)} />
+                Apposer l’image de signature du bailleur (aussi autorisée dans « Configuration signature »)
+              </label>
+              <Field label="Message personnalisé (vide = message par défaut)" className="sm:col-span-4">
+                <textarea className="input min-h-20 w-full" maxLength={2000} value={txt(form['Message signature'])} onChange={e => set('Message signature')(e.target.value)} />
+              </Field>
+            </div>
+            {txt(compta?.['Signature bailleur autorisée par']) && <p className="text-xs text-slate-500">Image du bailleur autorisée par {txt(compta?.['Signature bailleur autorisée par'])} le {frDate(compta?.['Date autorisation signature bailleur'])}</p>}
           </div>
           <p className="text-xs text-slate-500">Un acompte compte dans TotalAcompte seulement si sa date de versement est remplie. Les montants sont recalculés par Airtable après enregistrement.</p>
           <div className="flex items-center justify-end gap-3">
